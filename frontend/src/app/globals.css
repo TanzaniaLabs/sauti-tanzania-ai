@@ -1,13 +1,18 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #0b1117;
-  --panel: #121a24;
-  --border: #223042;
+  --bg: #070b12;
+  --panel: rgba(255, 255, 255, 0.06);
+  --border: rgba(255, 255, 255, 0.14);
 }
 
 body {
-  background-color: var(--bg);
-  color: #f1f5f9;
-  font-family: Inter, system-ui, -apple-system, sans-serif;
+  background:
+    radial-gradient(circle at 15% 15%, rgba(16, 185, 129, 0.16), transparent 40%),
+    radial-gradient(circle at 85% 20%, rgba(56, 189, 248, 0.14), transparent 40%),
+    radial-gradient(circle at 50% 90%, rgba(139, 92, 246, 0.12), transparent 45%),
+    #070b12;
+  color: #f8fafc;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }

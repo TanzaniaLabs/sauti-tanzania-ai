@@ -94,6 +94,13 @@ async def voice_websocket(websocket: WebSocket, session_id: str):
                 asr_conf = 1.0
                 if not user_text:
                     continue
+            elif msg_type == "livestream_chat":
+                viewer = (msg.get("viewer_name") or "Mtazamaji").strip()
+                comment = (msg.get("comment") or "").strip()
+                if not comment:
+                    continue
+                user_text = f"{viewer} anasema kwenye chat: {comment}"
+                asr_conf = 1.0
             else:
                 await websocket.send_json(
                     {"type": "error", "detail": f"Unsupported frame type: {msg_type}"}
@@ -105,6 +112,7 @@ async def voice_websocket(websocket: WebSocket, session_id: str):
                 language_preference=lang_pref,
                 session_context=session_context,
                 history=history,
+                viewer_name=msg.get("viewer_name") if msg_type == "livestream_chat" else None,
             )
             session_context = ai_out["updated_context"]
             history.append({"role": "user", "content": user_text})
@@ -117,11 +125,15 @@ async def voice_websocket(websocket: WebSocket, session_id: str):
                 {
                     "type": "voice_response",
                     "session_id": session_id,
+                    "source_type": msg_type,
+                    "viewer_name": msg.get("viewer_name"),
                     "user_transcript": user_text,
                     "asr_confidence": asr_conf,
                     "ai_reply": ai_out["reply"],
                     "language": ai_out["language"],
                     "needs_clarification": ai_out["needs_clarification"],
+                    "emotion": ai_out.get("emotion", "warm"),
+                    "facial_cues": ai_out.get("facial_cues", {}),
                     "tts_audio_base64": base64.b64encode(tts_wav).decode("ascii"),
                     "latency_ms": total_latency_ms,
                 }

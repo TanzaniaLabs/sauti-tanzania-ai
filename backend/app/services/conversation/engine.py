@@ -52,11 +52,51 @@ def extract_session_facts(user_text: str, context: Dict[str, Any]) -> Dict[str, 
     return updated
 
 
+def infer_emotion_and_cues(user_text: str, reply_text: str, needs_clarification: bool) -> Dict[str, Any]:
+    """Infer human-like emotional tone and facial animation cues for the AI avatar."""
+    lowered = f"{user_text} {reply_text}".lower()
+    if needs_clarification:
+        return {
+            "emotion": "curious",
+            "smile_intensity": 0.25,
+            "eyebrow_raise": 0.75,
+            "energy_level": 0.55,
+        }
+    if any(w in lowered for w in ["changamoto", "shida", "samahani", "pole", "tatizo", "sorry", "hard"]):
+        return {
+            "emotion": "empathetic",
+            "smile_intensity": 0.2,
+            "eyebrow_raise": 0.45,
+            "energy_level": 0.45,
+        }
+    if any(w in lowered for w in ["karibu", "hongera", "nzuri sana", "poa", "asante", "furaha", "amazing", "love", "🔥", "❤️"]):
+        return {
+            "emotion": "excited",
+            "smile_intensity": 0.9,
+            "eyebrow_raise": 0.65,
+            "energy_level": 0.9,
+        }
+    if "?" in reply_text:
+        return {
+            "emotion": "curious",
+            "smile_intensity": 0.55,
+            "eyebrow_raise": 0.6,
+            "energy_level": 0.65,
+        }
+    return {
+        "emotion": "warm",
+        "smile_intensity": 0.65,
+        "eyebrow_raise": 0.3,
+        "energy_level": 0.6,
+    }
+
+
 async def generate_conversational_reply(
     user_text: str,
     language_preference: str = "sw-TZ",
     session_context: Optional[Dict[str, Any]] = None,
     history: Optional[List[Dict[str, str]]] = None,
+    viewer_name: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Generate a natural Tanzanian Swahili / bilingual response with session memory,
@@ -90,17 +130,20 @@ async def generate_conversational_reply(
                 if resp.status_code == 200:
                     data = resp.json()
                     reply = data["choices"][0]["message"]["content"].strip()
+                    facial = infer_emotion_and_cues(user_text, reply, needs_clarification)
                     return {
                         "reply": reply,
                         "language": language_preference,
                         "needs_clarification": needs_clarification,
                         "updated_context": context,
+                        "emotion": facial["emotion"],
+                        "facial_cues": facial,
                     }
         except Exception:
             pass
 
     # Built-in Tanzanian Kiswahili conversational intelligence fallback
-    name = context.get("participant_name")
+    name = viewer_name or context.get("participant_name")
     greeting_prefix = f"{name}, " if name else ""
     lowered = user_text.lower().strip()
 
@@ -159,9 +202,13 @@ async def generate_conversational_reply(
             reply = f"Asante sana {greeting_prefix}nimekuelewa vizuri.{follow_up}"
 
     context["asked_topics"] = asked_topics
+    final_reply = reply.strip()
+    facial = infer_emotion_and_cues(user_text, final_reply, needs_clarification)
     return {
-        "reply": reply.strip(),
+        "reply": final_reply,
         "language": language_preference,
         "needs_clarification": needs_clarification,
         "updated_context": context,
+        "emotion": facial["emotion"],
+        "facial_cues": facial,
     }
