@@ -43,6 +43,10 @@ export default function NaimaVideoCallUI() {
   const [scriptText, setScriptText] = useState("");
   const [adminStatus, setAdminStatus] = useState("");
   const [learnedProfile, setLearnedProfile] = useState<Record<string, unknown> | null>(null);
+  const [musetalkReady, setMusetalkReady] = useState(false);
+  const [musetalkDevice, setMusetalkDevice] = useState("mps");
+  const [useMuseTalk, setUseMuseTalk] = useState(true);
+  const [musetalkVideoUrl, setMusetalkVideoUrl] = useState<string | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
@@ -52,6 +56,18 @@ export default function NaimaVideoCallUI() {
   const isMutedRef = useRef(false);
 
   isMutedRef.current = isMuted;
+
+  useEffect(() => {
+    fetch(`${API_URL}/api/avatar/musetalk/status`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d) {
+          setMusetalkReady(Boolean(d.ready));
+          if (d.device) setMusetalkDevice(String(d.device));
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     try {
@@ -84,8 +100,36 @@ export default function NaimaVideoCallUI() {
     return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   };
 
-  const speakText = (text: string) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  const speakText = async (text: string) => {
+    if (useMuseTalk && musetalkReady) {
+      try {
+        isSpeakingRef.current = true;
+        setIsSpeaking(true);
+        const res = await fetch(`${API_URL}/api/avatar/musetalk/generate`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            text,
+            character_style: characterStyle,
+            avatar_bg: avatarBg,
+          }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.video_url) {
+            setMusetalkVideoUrl(`${API_URL}${data.video_url}`);
+            return;
+          }
+        }
+      } catch {
+        // Fall through to browser speech synthesis
+      }
+    }
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      isSpeakingRef.current = false;
+      setIsSpeaking(false);
+      return;
+    }
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(text);
     const voices = window.speechSynthesis.getVoices();
@@ -208,6 +252,7 @@ export default function NaimaVideoCallUI() {
     setIsActive(false);
     isSpeakingRef.current = false;
     setIsSpeaking(false);
+    setMusetalkVideoUrl(null);
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
@@ -316,6 +361,12 @@ export default function NaimaVideoCallUI() {
         mouthYPercent={mouthYPercent}
         showLipOverlay={showLipOverlay}
         customFaceUrl={customFaceUrl}
+        musetalkVideoUrl={musetalkVideoUrl}
+        onVideoEnded={() => {
+          setMusetalkVideoUrl(null);
+          isSpeakingRef.current = false;
+          setIsSpeaking(false);
+        }}
       />
 
       {/* Top-Left Timer Pill (matching screenshot) */}
@@ -495,6 +546,20 @@ export default function NaimaVideoCallUI() {
                     className="w-16 accent-rose-500"
                   />
                 </div>
+              </div>
+              <div className="flex items-center justify-between rounded-xl border border-white/10 bg-black/30 px-3 py-2">
+                <div>
+                  <div className="font-medium text-white/90">MuseTalk Local Engine ({musetalkDevice.toUpperCase()})</div>
+                  <div className="text-[11px] text-white/55">
+                    {musetalkReady ? "Weights ready • Neural lip-sync active" : "Weights downloading / Canvas fallback"}
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={useMuseTalk}
+                  onChange={(e) => setUseMuseTalk(e.target.checked)}
+                  className="accent-rose-500"
+                />
               </div>
             </section>
 

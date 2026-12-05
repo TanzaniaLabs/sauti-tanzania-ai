@@ -22,6 +22,8 @@ interface AIAvatarStageProps {
   mouthYPercent?: number;
   showLipOverlay?: boolean;
   customFaceUrl?: string | null;
+  musetalkVideoUrl?: string | null;
+  onVideoEnded?: () => void;
 }
 
 export const CHARACTER_PRESETS: Record<
@@ -61,6 +63,8 @@ export default function AIAvatarStage({
   mouthYPercent = 25,
   showLipOverlay = true,
   customFaceUrl = null,
+  musetalkVideoUrl = null,
+  onVideoEnded,
 }: AIAvatarStageProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
@@ -203,11 +207,24 @@ export default function AIAvatarStage({
   }, []);
 
   return (
-    <canvas
-      ref={canvasRef}
-      width={1280}
-      height={720}
-      className="h-full w-full object-cover block"
-    />
+    <div className="relative h-full w-full overflow-hidden">
+      <canvas
+        ref={canvasRef}
+        width={1280}
+        height={720}
+        className="h-full w-full object-cover block"
+      />
+      {musetalkVideoUrl && (
+        <video
+          key={musetalkVideoUrl}
+          src={musetalkVideoUrl}
+          autoPlay
+          playsInline
+          onEnded={onVideoEnded}
+          onError={onVideoEnded}
+          className="absolute inset-0 h-full w-full object-contain block"
+        />
+      )}
+    </div>
   );
 }

@@ -294,3 +294,15 @@ def test_end_to_end_api_auth_interview_dataset_export_and_ws():
         )
         assert del_res.status_code == 200
         assert del_res.json()["status"] == "deleted"
+
+
+def test_musetalk_status_endpoint():
+    with TestClient(app) as client:
+        res = client.get("/api/avatar/musetalk/status")
+        assert res.status_code == 200
+        data = res.json()
+        assert data["engine"] == "musetalk"
+        assert data["repo_present"] is True
+        assert data["all_deps_ready"] is True
+        assert data["device"] in {"mps", "cuda", "cpu"}
+

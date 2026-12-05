@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.api.routes import admin, asr, auth, conversation, dataset, interview, nia_nzuri, tiktok_live, training, ws
+from app.api.routes import admin, asr, auth, avatar, conversation, dataset, interview, nia_nzuri, tiktok_live, training, ws
 from app.core.cache import cache_manager
 from app.core.config import get_settings
 from app.core.database import init_db
@@ -74,6 +74,7 @@ app.include_router(admin.router)
 app.include_router(ws.router)
 app.include_router(tiktok_live.router)
 app.include_router(nia_nzuri.router)
+app.include_router(avatar.router)
 
 avatars_dir = Path(__file__).resolve().parents[2] / "frontend" / "public" / "avatars"
 if avatars_dir.exists():
