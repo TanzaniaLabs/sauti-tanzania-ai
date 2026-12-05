@@ -126,6 +126,15 @@ export default function SautiTanzaniaDashboard() {
       const data = JSON.parse(ev.data);
       if (data.type === "voice_response") {
         const isLiveChat = data.source_type === "livestream_chat";
+        if (data.interview_status) {
+          setInterviewLog((prev) => [
+            ...prev,
+            ...(data.user_transcript
+              ? [{ speaker: "user" as const, text: data.user_transcript }]
+              : []),
+            { speaker: "assistant" as const, text: data.ai_reply, emotion: data.emotion },
+          ]);
+        }
         setMessages((prev) => [
           ...prev,
           {
@@ -292,9 +301,26 @@ export default function SautiTanzaniaDashboard() {
     );
   };
 
+  const startLiveVoiceInterview = () => {
+    const questions = interviewQuestions
+      .split("\n")
+      .map((q) => q.trim())
+      .filter(Boolean)
+      .map((text, idx) => ({ id: idx + 1, text }));
+
+    setInterviewLog([]);
+    ensureWsAndSend({
+      type: "start_interview",
+      title: interviewTitle,
+      interview_type: interviewType,
+      questions,
+      voice_id: voiceId,
+      character_style: characterStyle,
+    });
+  };
   const startInterview = async () => {
     if (!token) {
-      setAuthStatus("Please sign in first to start a saved interview.");
+      startLiveVoiceInterview();
       return;
     }
     const questions = interviewQuestions
@@ -756,10 +782,16 @@ export default function SautiTanzaniaDashboard() {
                   className="w-full rounded-xl border border-white/15 bg-black/40 p-2.5"
                 />
                 <button
-                  onClick={startInterview}
-                  className="w-full rounded-2xl bg-emerald-500 py-2.5 font-semibold text-slate-950 hover:bg-emerald-400"
+                  onClick={startLiveVoiceInterview}
+                  className="w-full rounded-2xl bg-sky-500 py-2.5 font-semibold text-slate-950 hover:bg-sky-400"
                 >
-                  Start AI Interview Session
+                  Start Real-Time Video Interview
+                </button>
+                <button
+                  onClick={startInterview}
+                  className="w-full rounded-2xl border border-emerald-400/30 bg-emerald-500/20 py-2.5 font-semibold text-emerald-200 hover:bg-emerald-500/30"
+                >
+                  Start Saved Report Interview
                 </button>
                 {interviewSessionId && (
                   <div className="flex flex-wrap gap-2 pt-2">
@@ -795,18 +827,58 @@ export default function SautiTanzaniaDashboard() {
                   ))}
                 </div>
                 <div className="flex gap-2">
+                  <button
+                    onClick={toggleMic}
+                    className={`inline-flex items-center gap-1.5 rounded-2xl px-3.5 py-2.5 text-xs font-semibold transition ${
+                      isRecording
+                        ? "bg-rose-500 text-white hover:bg-rose-400"
+                        : "bg-sky-500 text-slate-950 hover:bg-sky-400"
+                    }`}
+                  >
+                    {isRecording ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                    {isRecording ? "Stop" : "Speak"}
+                  </button>
                   <input
                     value={interviewInput}
                     onChange={(e) => setInterviewInput(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && sendInterviewTurn()}
-                    placeholder="Jibu la mshiriki (e.g., Ndiyo, niko tayari)..."
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        if (interviewSessionId && token) sendInterviewTurn();
+                        else {
+                          if (!interviewInput.trim()) return;
+                          ensureWsAndSend({
+                            type: "text_turn",
+                            text: interviewInput,
+                            language_preference: languagePref,
+                            voice_id: voiceId,
+                            character_style: characterStyle,
+                          });
+                          setInterviewLog((prev) => [...prev, { speaker: "user", text: interviewInput }]);
+                          setInterviewInput("");
+                        }
+                      }
+                    }}
+                    placeholder="Speak or type your answer (e.g., Ndiyo, niko tayari)..."
                     className="flex-1 rounded-2xl border border-white/15 bg-black/40 px-4 py-2.5 text-xs"
                   />
                   <button
-                    onClick={sendInterviewTurn}
+                    onClick={() => {
+                      if (interviewSessionId && token) sendInterviewTurn();
+                      else if (interviewInput.trim()) {
+                        ensureWsAndSend({
+                          type: "text_turn",
+                          text: interviewInput,
+                          language_preference: languagePref,
+                          voice_id: voiceId,
+                          character_style: characterStyle,
+                        });
+                        setInterviewLog((prev) => [...prev, { speaker: "user", text: interviewInput }]);
+                        setInterviewInput("");
+                      }
+                    }}
                     className="rounded-2xl bg-emerald-500 px-4 py-2.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
                   >
-                    Submit Answer
+                    Submit
                   </button>
                 </div>
               </section>

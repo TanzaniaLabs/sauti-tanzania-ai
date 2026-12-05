@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { ImagePlus, RotateCcw, Sparkles, Volume2 } from "lucide-react";
+import { ImagePlus, RotateCcw, Sparkles, Video, Volume2 } from "lucide-react";
 
 export type CharacterStyle = "corporate" | "pop_culture" | "glam_bold";
 
@@ -31,8 +31,8 @@ export const CHARACTER_PRESETS: Record<
     outfitLabel: "Corporate",
     accent: "from-slate-700 to-slate-900",
     ring: "ring-sky-400/50",
-    mouthTop: 29,
-    mouthLeft: 51,
+    mouthTop: 0.29,
+    mouthLeft: 0.51,
   },
   pop_culture: {
     name: "Ada",
@@ -40,8 +40,8 @@ export const CHARACTER_PRESETS: Record<
     outfitLabel: "Pop Culture",
     accent: "from-fuchsia-600/40 to-amber-500/30",
     ring: "ring-fuchsia-400/60",
-    mouthTop: 29,
-    mouthLeft: 51,
+    mouthTop: 0.29,
+    mouthLeft: 0.51,
   },
   glam_bold: {
     name: "Mapenzi",
@@ -49,8 +49,8 @@ export const CHARACTER_PRESETS: Record<
     outfitLabel: "Glam Style",
     accent: "from-rose-600/40 to-emerald-500/30",
     ring: "ring-rose-400/60",
-    mouthTop: 29,
-    mouthLeft: 51,
+    mouthTop: 0.29,
+    mouthLeft: 0.51,
   },
 };
 
@@ -71,24 +71,30 @@ export default function AIAvatarStage({
   onChangeCharacterStyle,
 }: AIAvatarStageProps) {
   const [customFaceUrl, setCustomFaceUrl] = useState<string | null>(null);
-  const [mouthOpen, setMouthOpen] = useState(0);
-  const [breathOffset, setBreathOffset] = useState(0);
-  const [isBlinking, setIsBlinking] = useState(false);
-  const [headTilt, setHeadTilt] = useState(0);
   const [showLipOverlay, setShowLipOverlay] = useState(true);
-  const [mouthYPercent, setMouthYPercent] = useState(CHARACTER_PRESETS[characterStyle].mouthTop);
+  const [mouthYPercent, setMouthYPercent] = useState(29);
 
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const imgRef = useRef<HTMLImageElement | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const ctxRef = useRef<AudioContext | null>(null);
   const sourceConnectedRef = useRef(false);
-  const rafRef = useRef<number | null>(null);
+  const isSpeakingRef = useRef(isSpeaking);
+  const facialCuesRef = useRef(facialCues);
+  const mouthYRef = useRef(mouthYPercent);
+  const showLipRef = useRef(showLipOverlay);
+
+  isSpeakingRef.current = isSpeaking;
+  facialCuesRef.current = facialCues;
+  mouthYRef.current = mouthYPercent;
+  showLipRef.current = showLipOverlay;
 
   const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
   const preset = CHARACTER_PRESETS[characterStyle];
   const activeImageSrc = customFaceUrl || `${basePath}/avatars/${characterStyle}.jpg`;
 
   useEffect(() => {
-    setMouthYPercent(CHARACTER_PRESETS[characterStyle].mouthTop);
+    setMouthYPercent(Math.round(CHARACTER_PRESETS[characterStyle].mouthTop * 100));
     try {
       const saved = localStorage.getItem(`sauti_custom_ai_face_${characterStyle}`);
       setCustomFaceUrl(saved || null);
@@ -97,41 +103,19 @@ export default function AIAvatarStage({
     }
   }, [characterStyle]);
 
-  // Natural human-like blinking & subtle idle breathing
+  // Load character portrait image for the 30fps live video canvas
   useEffect(() => {
-    let blinkTimeout: ReturnType<typeof setTimeout>;
-    const scheduleBlink = () => {
-      const delay = 2600 + Math.random() * 2400;
-      blinkTimeout = setTimeout(() => {
-        setIsBlinking(true);
-        setTimeout(() => {
-          setIsBlinking(false);
-          scheduleBlink();
-        }, 130);
-      }, delay);
+    const image = new Image();
+    image.crossOrigin = "anonymous";
+    image.src = activeImageSrc;
+    image.onload = () => {
+      imgRef.current = image;
     };
-    scheduleBlink();
+  }, [activeImageSrc]);
 
-    const breathInterval = setInterval(() => {
-      const now = Date.now() / 1000;
-      setBreathOffset(Math.sin(now * 1.4) * 1.8);
-    }, 50);
-
-    return () => {
-      clearTimeout(blinkTimeout);
-      clearInterval(breathInterval);
-    };
-  }, []);
-
-  // Audio-driven lip-sync & human head movement while talking
+  // Connect Web Audio Analyser for real-time lip-sync & waveform
   useEffect(() => {
-    if (!isSpeaking) {
-      setMouthOpen(0);
-      setHeadTilt(0);
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-      return;
-    }
-
+    if (!isSpeaking) return;
     if (audioElement && !sourceConnectedRef.current) {
       try {
         const AudioCtx =
@@ -147,43 +131,127 @@ export default function AIAvatarStage({
         analyserRef.current = analyser;
         sourceConnectedRef.current = true;
       } catch {
-        // fallback oscillator below
+        // fallback modulation below
       }
     }
-
     if (ctxRef.current && ctxRef.current.state === "suspended") {
       ctxRef.current.resume().catch(() => {});
     }
+  }, [isSpeaking, audioElement]);
+
+  // Real-time 30fps AI Video Persona Canvas Renderer
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
 
     const dataArray = new Uint8Array(128);
-    let t = 0;
+    let rafId = 0;
+    let lastBlink = performance.now();
+    let blinking = false;
 
-    const tick = () => {
-      t += 0.14;
-      let level = 0;
-      if (analyserRef.current) {
-        analyserRef.current.getByteTimeDomainData(dataArray);
-        let sum = 0;
-        for (let i = 0; i < dataArray.length; i++) {
-          const v = (dataArray[i] - 128) / 128;
-          sum += v * v;
-        }
-        const rms = Math.sqrt(sum / dataArray.length);
-        level = Math.min(1, rms * 5.2);
+    const renderFrame = (now: number) => {
+      const w = canvas.width;
+      const h = canvas.height;
+      const t = now / 1000;
+      const speaking = isSpeakingRef.current;
+
+      // Natural blink every ~3.4s
+      if (!blinking && now - lastBlink > 3400) {
+        blinking = true;
+        lastBlink = now;
+      } else if (blinking && now - lastBlink > 130) {
+        blinking = false;
       }
 
-      const syllabic = 0.35 + 0.45 * Math.abs(Math.sin(t * 1.9)) * Math.abs(Math.cos(t * 0.7));
-      const blended = level > 0.05 ? level : syllabic;
-      setMouthOpen(blended);
-      setHeadTilt(Math.sin(t * 0.45) * (1.2 + (facialCues.energy_level ?? 0.6) * 1.6));
-      rafRef.current = requestAnimationFrame(tick);
+      // Compute real-time voice amplitude
+      let mouthOpen = 0;
+      if (speaking) {
+        let rmsLevel = 0;
+        if (analyserRef.current) {
+          analyserRef.current.getByteTimeDomainData(dataArray);
+          let sum = 0;
+          for (let i = 0; i < dataArray.length; i++) {
+            const v = (dataArray[i] - 128) / 128;
+            sum += v * v;
+          }
+          rmsLevel = Math.min(1, Math.sqrt(sum / dataArray.length) * 5.4);
+        }
+        const syllabic = 0.32 + 0.48 * Math.abs(Math.sin(t * 9.5)) * Math.abs(Math.cos(t * 3.7));
+        mouthOpen = rmsLevel > 0.05 ? rmsLevel : syllabic;
+      }
+
+      const breathY = Math.sin(t * 1.6) * 2.2;
+      const energy = facialCuesRef.current.energy_level ?? 0.6;
+      const tiltRad = speaking ? Math.sin(t * 2.1) * (0.014 + energy * 0.012) : Math.sin(t * 0.7) * 0.004;
+      const zoom = speaking ? 1.02 + mouthOpen * 0.016 : 1.01 + Math.sin(t * 1.6) * 0.004;
+
+      ctx.clearRect(0, 0, w, h);
+
+      if (imgRef.current) {
+        ctx.save();
+        ctx.translate(w / 2, h / 2 + breathY);
+        ctx.rotate(tiltRad);
+        ctx.scale(zoom, zoom);
+
+        const img = imgRef.current;
+        const scale = Math.max(w / img.width, h / img.height);
+        const drawW = img.width * scale;
+        const drawH = img.height * scale;
+        ctx.drawImage(img, -drawW / 2, -h / 2, drawW, drawH);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = "#0f172a";
+        ctx.fillRect(0, 0, w, h);
+      }
+
+      // Subtle natural eye-blink shadow
+      if (blinking) {
+        ctx.save();
+        ctx.fillStyle = "rgba(45, 22, 12, 0.28)";
+        ctx.filter = "blur(3px)";
+        ctx.beginPath();
+        ctx.ellipse(w * 0.5, h * 0.215 + breathY, w * 0.14, h * 0.012, tiltRad, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Audio-driven lip-sync aperture
+      if (showLipRef.current && speaking && mouthOpen > 0.04) {
+        const mx = w * preset.mouthLeft;
+        const my = h * (mouthYRef.current / 100) + breathY;
+        const mw = 9 + mouthOpen * 6;
+        const mh = 2 + mouthOpen * 6.5;
+
+        ctx.save();
+        ctx.fillStyle = "rgba(48, 10, 14, 0.82)";
+        ctx.beginPath();
+        ctx.ellipse(mx, my, mw, mh, tiltRad, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Live audio waveform bars at bottom of video frame
+      if (speaking) {
+        ctx.save();
+        const barCount = 18;
+        const startX = w * 0.22;
+        const barSpacing = (w * 0.56) / barCount;
+        for (let i = 0; i < barCount; i++) {
+          const bh = 4 + Math.abs(Math.sin(t * 10 + i * 0.7)) * (14 * mouthOpen + 4);
+          ctx.fillStyle = "rgba(52, 211, 153, 0.85)";
+          ctx.fillRect(startX + i * barSpacing, h - 18 - bh, 3, bh);
+        }
+        ctx.restore();
+      }
+
+      rafId = requestAnimationFrame(renderFrame);
     };
 
-    rafRef.current = requestAnimationFrame(tick);
-    return () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    };
-  }, [isSpeaking, audioElement, facialCues.energy_level]);
+    rafId = requestAnimationFrame(renderFrame);
+    return () => cancelAnimationFrame(rafId);
+  }, [preset.mouthLeft]);
 
   const handleFaceUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -195,7 +263,7 @@ export default function AIAvatarStage({
       try {
         localStorage.setItem(`sauti_custom_ai_face_${characterStyle}`, dataUrl);
       } catch {
-        // ignore quota
+        // ignore
       }
     };
     reader.readAsDataURL(file);
@@ -215,7 +283,7 @@ export default function AIAvatarStage({
 
   return (
     <div className="relative flex flex-col items-center rounded-[28px] border border-white/15 bg-white/[0.06] p-4 shadow-2xl backdrop-blur-2xl">
-      {/* 3 Character Style Switcher */}
+      {/* 3 Character Switcher: Nia, Ada, Mapenzi */}
       <div className="mb-3 grid w-full grid-cols-3 gap-1.5 rounded-2xl border border-white/10 bg-black/35 p-1">
         {(Object.keys(CHARACTER_PRESETS) as CharacterStyle[]).map((key) => {
           const item = CHARACTER_PRESETS[key];
@@ -264,55 +332,29 @@ export default function AIAvatarStage({
         </div>
       </div>
 
-      {/* FaceTime / Livestream Mid-Stomach-Up Portrait Frame */}
+      {/* Real-Time AI Video Persona Canvas (Mid-Stomach Up) */}
       <div
-        className={`relative aspect-[3/4] w-full max-w-[300px] overflow-hidden rounded-[24px] border border-white/20 bg-gradient-to-b ${preset.accent} shadow-[0_20px_60px_rgba(0,0,0,0.65)] transition-transform duration-150`}
-        style={{
-          transform: `rotate(${headTilt * 0.6}deg) translateY(${breathOffset}px) scale(${
-            isSpeaking ? 1.012 + mouthOpen * 0.015 : 1
-          })`,
-        }}
+        className={`relative aspect-[3/4] w-full max-w-[300px] overflow-hidden rounded-[24px] border border-white/20 bg-gradient-to-b ${preset.accent} shadow-[0_20px_60px_rgba(0,0,0,0.65)]`}
       >
         {isSpeaking && (
-          <div
-            className={`pointer-events-none absolute inset-0 z-10 rounded-[24px] ring-4 ${preset.ring} transition-opacity`}
-            style={{ opacity: 0.35 + mouthOpen * 0.6 }}
-          />
+          <div className={`pointer-events-none absolute inset-0 z-10 rounded-[24px] ring-4 ${preset.ring}`} />
         )}
 
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={activeImageSrc}
-          alt={`${preset.name} (${preset.outfitLabel})`}
-          className="h-full w-full object-cover object-top transition-transform duration-100"
-          style={{
-            transform: `scale(${1 + mouthOpen * 0.018}) translateY(${-mouthOpen * 1.2}px)`,
-          }}
+        {/* Live Video Badge */}
+        <div className="pointer-events-none absolute left-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/55 px-2.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-md">
+          <span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" />
+          <Video className="h-3 w-3 text-emerald-400" />
+          <span>LIVE AI VIDEO</span>
+        </div>
+
+        <canvas
+          ref={canvasRef}
+          width={360}
+          height={480}
+          className="h-full w-full object-cover"
         />
 
-        {/* Subtle Natural Blink Overlay */}
-        {isBlinking && (
-          <div
-            className="pointer-events-none absolute left-1/2 -translate-x-1/2 rounded-full bg-amber-950/25 blur-[2px]"
-            style={{ top: "21%", width: "26%", height: "2.5%" }}
-          />
-        )}
-
-        {/* Audio-Driven Lip-Sync Mouth Movement */}
-        {showLipOverlay && (
-          <div
-            className="pointer-events-none absolute -translate-x-1/2 rounded-full bg-rose-950/80 shadow-inner transition-all duration-75"
-            style={{
-              left: `${preset.mouthLeft}%`,
-              top: `${mouthYPercent}%`,
-              width: `${16 + mouthOpen * 10}px`,
-              height: `${Math.max(2, mouthOpen * 11)}px`,
-              opacity: isSpeaking ? 0.8 : 0.0,
-            }}
-          />
-        )}
-
-        {/* Live Pill Overlay inside Video Frame */}
+        {/* Subtitle Bar */}
         <div className="pointer-events-none absolute bottom-2.5 left-2.5 right-2.5 z-10 rounded-2xl border border-white/15 bg-black/55 px-3 py-2 backdrop-blur-md">
           <div className="flex items-center justify-between text-[10px] font-medium text-emerald-300">
             <span className="flex items-center gap-1">
