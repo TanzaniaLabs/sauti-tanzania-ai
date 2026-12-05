@@ -31,7 +31,7 @@ export default function NaimaVideoCallUI() {
   const [characterStyle, setCharacterStyle] = useState<CharacterStyle>("corporate");
   const [avatarBg, setAvatarBg] = useState<AvatarBgStyle>("wine");
   const [facialCues, setFacialCues] = useState<FacialCues>({ emotion: "warm", energy_level: 0.6 });
-  const [mouthYPercent, setMouthYPercent] = useState(25);
+  const [mouthYPercent, setMouthYPercent] = useState(45);
   const [showLipOverlay, setShowLipOverlay] = useState(true);
   const [customFaceUrl, setCustomFaceUrl] = useState<string | null>(null);
   const [textMessage, setTextMessage] = useState("");
@@ -488,8 +488,8 @@ export default function NaimaVideoCallUI() {
                   <span className="text-white/60">Y</span>
                   <input
                     type="range"
-                    min={18}
-                    max={45}
+                    min={30}
+                    max={65}
                     value={mouthYPercent}
                     onChange={(e) => setMouthYPercent(Number(e.target.value))}
                     className="w-16 accent-rose-500"

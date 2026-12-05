@@ -32,21 +32,21 @@ export const CHARACTER_PRESETS: Record<
     name: "Nia",
     subtitle: "Corporate",
     outfitLabel: "Corporate",
-    mouthTop: 0.25,
+    mouthTop: 0.45,
     mouthLeft: 0.51,
   },
   pop_culture: {
     name: "Ada",
     subtitle: "Pop Culture",
     outfitLabel: "Pop Culture",
-    mouthTop: 0.25,
+    mouthTop: 0.45,
     mouthLeft: 0.51,
   },
   glam_bold: {
     name: "Mapenzi",
     subtitle: "Glam Style",
     outfitLabel: "Glam Style",
-    mouthTop: 0.25,
+    mouthTop: 0.45,
     mouthLeft: 0.51,
   },
 };
@@ -139,11 +139,11 @@ export default function AIAvatarStage({
       if (imgRef.current) {
         const img = imgRef.current;
         // Scale portrait to ~88% of viewport height so her torso sits naturally above the bottom desk line
-        const targetH = h * 0.88;
+        const targetH = h * 0.92;
         const scale = targetH / img.height;
         const drawW = img.width * scale;
         const drawH = targetH;
-        const topY = h * 0.06;
+        const topY = h * 0.02;
 
         ctx.save();
         ctx.translate(w / 2, topY + drawH / 2 + breathY);
@@ -179,7 +179,7 @@ export default function AIAvatarStage({
           ctx.fillStyle = "rgba(45, 22, 12, 0.32)";
           ctx.filter = "blur(3px)";
           ctx.beginPath();
-          ctx.ellipse(0, -drawH / 2 + drawH * 0.185, drawW * 0.14, drawH * 0.011, 0, 0, Math.PI * 2);
+          ctx.ellipse(0, -drawH / 2 + drawH * 0.31, drawW * 0.16, drawH * 0.013, 0, 0, Math.PI * 2);
           ctx.fill();
           ctx.filter = "none";
         }
