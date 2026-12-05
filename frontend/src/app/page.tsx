@@ -18,7 +18,7 @@ import {
   UserCheck,
   Volume2,
 } from "lucide-react";
-import AIAvatarStage, { FacialCues } from "@/components/AIAvatarStage";
+import AIAvatarStage, { CharacterStyle, FacialCues } from "@/components/AIAvatarStage";
 import { API_URL, AuthUser, WS_URL, apiRequest } from "@/lib/api";
 
 type TabKey = "voice" | "interview" | "dataset" | "admin";
@@ -69,6 +69,7 @@ export default function SautiTanzaniaDashboard() {
   const [languagePref, setLanguagePref] = useState("sw-TZ");
   const [channel, setChannel] = useState("livestream_tiktok");
   const [voiceId, setVoiceId] = useState("tz-dar-amina-v1");
+  const [characterStyle, setCharacterStyle] = useState<CharacterStyle>("corporate");
   const [voiceInput, setVoiceInput] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [facialCues, setFacialCues] = useState<FacialCues>({ emotion: "warm", smile_intensity: 0.65 });
@@ -212,6 +213,7 @@ export default function SautiTanzaniaDashboard() {
       text: voiceInput,
       language_preference: languagePref,
       voice_id: voiceId,
+      character_style: characterStyle,
     });
     setVoiceInput("");
   };
@@ -227,6 +229,7 @@ export default function SautiTanzaniaDashboard() {
         comment: cm,
         language_preference: languagePref,
         voice_id: voiceId,
+        character_style: characterStyle,
       });
     } else {
       setMessages((prev) => [...prev, { speaker: "livestream", author: vh, text: cm }]);
@@ -476,6 +479,8 @@ export default function SautiTanzaniaDashboard() {
                   audioElement={audioRef.current}
                   facialCues={facialCues}
                   activeReplyText={activeReplyText}
+                  characterStyle={characterStyle}
+                  onChangeCharacterStyle={setCharacterStyle}
                 />
 
                 {/* iOS Control Center Card */}

@@ -97,6 +97,7 @@ async def generate_conversational_reply(
     session_context: Optional[Dict[str, Any]] = None,
     history: Optional[List[Dict[str, str]]] = None,
     viewer_name: Optional[str] = None,
+    character_style: str = "corporate",
 ) -> Dict[str, Any]:
     """
     Generate a natural Tanzanian Swahili / bilingual response with session memory,
@@ -146,6 +147,11 @@ async def generate_conversational_reply(
     name = viewer_name or context.get("participant_name")
     greeting_prefix = f"{name}, " if name else ""
     lowered = user_text.lower().strip()
+    style_tag = {
+        "corporate": "kwa weledi wa hali ya juu",
+        "pop_culture": "kwa vibe poa sana",
+        "glam_bold": "kwa mvuto na kujiamini",
+    }.get(character_style, "")
 
     if needs_clarification:
         if language_preference == "en":

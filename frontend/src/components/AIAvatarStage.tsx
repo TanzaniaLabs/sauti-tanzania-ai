@@ -3,6 +3,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ImagePlus, RotateCcw, Sparkles, Volume2 } from "lucide-react";
 
+export type CharacterStyle = "corporate" | "pop_culture" | "glam_bold";
+
 export interface FacialCues {
   emotion?: string;
   smile_intensity?: number;
@@ -15,7 +17,36 @@ interface AIAvatarStageProps {
   audioElement: HTMLAudioElement | null;
   facialCues: FacialCues;
   activeReplyText: string;
+  characterStyle: CharacterStyle;
+  onChangeCharacterStyle: (style: CharacterStyle) => void;
 }
+
+export const CHARACTER_PRESETS: Record<
+  CharacterStyle,
+  { name: string; subtitle: string; outfitLabel: string; accent: string; ring: string }
+> = {
+  corporate: {
+    name: "Amina",
+    subtitle: "Corporate Executive",
+    outfitLabel: "Tailored Blazer",
+    accent: "from-slate-700 to-slate-900",
+    ring: "ring-sky-400/50",
+  },
+  pop_culture: {
+    name: "Neema",
+    subtitle: "Pop Culture & Live",
+    outfitLabel: "Streetwear Jacket",
+    accent: "from-fuchsia-600/40 to-amber-500/30",
+    ring: "ring-fuchsia-400/60",
+  },
+  glam_bold: {
+    name: "Zuri",
+    subtitle: "Glam & Bold Studio",
+    outfitLabel: "Evening Fashion",
+    accent: "from-rose-600/40 to-emerald-500/30",
+    ring: "ring-rose-400/60",
+  },
+};
 
 const EMOTION_BADGES: Record<string, { label: string; emoji: string; color: string }> = {
   warm: { label: "Warm & Friendly", emoji: "😊", color: "bg-emerald-500/20 text-emerald-300 border-emerald-400/30" },
@@ -30,6 +61,8 @@ export default function AIAvatarStage({
   audioElement,
   facialCues,
   activeReplyText,
+  characterStyle,
+  onChangeCharacterStyle,
 }: AIAvatarStageProps) {
   const [customFaceUrl, setCustomFaceUrl] = useState<string | null>(null);
   const [mouthOpen, setMouthOpen] = useState(0);
@@ -43,17 +76,15 @@ export default function AIAvatarStage({
   const sourceConnectedRef = useRef(false);
   const rafRef = useRef<number | null>(null);
 
-  // Load saved custom AI face from localStorage
   useEffect(() => {
     try {
-      const saved = localStorage.getItem("sauti_custom_ai_face");
-      if (saved) setCustomFaceUrl(saved);
+      const saved = localStorage.getItem(`sauti_custom_ai_face_${characterStyle}`);
+      setCustomFaceUrl(saved || null);
     } catch {
-      // ignore storage errors
+      setCustomFaceUrl(null);
     }
-  }, []);
+  }, [characterStyle]);
 
-  // Natural human-like blinking every 3-5 seconds
   useEffect(() => {
     let timeoutId: ReturnType<typeof setTimeout>;
     const scheduleBlink = () => {
@@ -70,7 +101,6 @@ export default function AIAvatarStage({
     return () => clearTimeout(timeoutId);
   }, []);
 
-  // Audio-driven lip-sync & subtle head movement while speaking
   useEffect(() => {
     if (!isSpeaking) {
       setMouthOpen(0);
@@ -79,10 +109,11 @@ export default function AIAvatarStage({
       return;
     }
 
-    // Connect Web Audio Analyser if possible
     if (audioElement && !sourceConnectedRef.current) {
       try {
-        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
         const ctx = new AudioCtx();
         const analyser = ctx.createAnalyser();
         analyser.fftSize = 256;
@@ -93,7 +124,7 @@ export default function AIAvatarStage({
         analyserRef.current = analyser;
         sourceConnectedRef.current = true;
       } catch {
-        // Fallback to prosody oscillator if MediaElementSource already attached or blocked
+        // fallback oscillator below
       }
     }
 
@@ -118,7 +149,6 @@ export default function AIAvatarStage({
         level = Math.min(1, rms * 5.2);
       }
 
-      // Blend with natural syllabic modulation so mouth movement always looks fluid
       const syllabic = 0.35 + 0.45 * Math.abs(Math.sin(t * 1.9)) * Math.abs(Math.cos(t * 0.7));
       const blended = level > 0.05 ? level : syllabic;
       setMouthOpen(blended);
@@ -140,9 +170,9 @@ export default function AIAvatarStage({
       const dataUrl = String(reader.result);
       setCustomFaceUrl(dataUrl);
       try {
-        localStorage.setItem("sauti_custom_ai_face", dataUrl);
+        localStorage.setItem(`sauti_custom_ai_face_${characterStyle}`, dataUrl);
       } catch {
-        // ignore if image is larger than localStorage quota
+        // ignore quota
       }
     };
     reader.readAsDataURL(file);
@@ -151,7 +181,7 @@ export default function AIAvatarStage({
   const resetFace = () => {
     setCustomFaceUrl(null);
     try {
-      localStorage.removeItem("sauti_custom_ai_face");
+      localStorage.removeItem(`sauti_custom_ai_face_${characterStyle}`);
     } catch {
       // ignore
     }
@@ -161,10 +191,33 @@ export default function AIAvatarStage({
   const badge = EMOTION_BADGES[emotionKey] || EMOTION_BADGES.warm;
   const smile = facialCues.smile_intensity ?? 0.6;
   const browLift = (facialCues.eyebrow_raise ?? 0.3) * 5;
+  const preset = CHARACTER_PRESETS[characterStyle];
 
   return (
     <div className="relative flex flex-col items-center rounded-[28px] border border-white/15 bg-white/[0.06] p-5 shadow-2xl backdrop-blur-2xl">
-      {/* Dynamic Island Emotion & Live Status Pill */}
+      {/* 3 Character Style Switcher */}
+      <div className="mb-3 grid w-full grid-cols-3 gap-1.5 rounded-2xl border border-white/10 bg-black/35 p-1">
+        {(Object.keys(CHARACTER_PRESETS) as CharacterStyle[]).map((key) => {
+          const item = CHARACTER_PRESETS[key];
+          const active = characterStyle === key;
+          return (
+            <button
+              key={key}
+              onClick={() => onChangeCharacterStyle(key)}
+              className={`rounded-xl px-2 py-1.5 text-center transition ${
+                active ? "bg-white text-slate-950 shadow-sm" : "text-white/70 hover:text-white"
+              }`}
+            >
+              <div className="text-[11px] font-semibold">{item.name}</div>
+              <div className={`text-[9px] ${active ? "text-slate-600" : "text-white/45"}`}>
+                {item.outfitLabel}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Emotion & Upload Row */}
       <div className="mb-4 flex w-full items-center justify-between gap-2">
         <span
           className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium backdrop-blur-md transition-all ${badge.color}`}
@@ -176,13 +229,13 @@ export default function AIAvatarStage({
         <div className="flex items-center gap-1.5">
           <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-medium text-white/90 transition hover:bg-white/20">
             <ImagePlus className="h-3.5 w-3.5" />
-            <span>Upload Your AI Face</span>
+            <span>Upload AI Face</span>
             <input type="file" accept="image/*" onChange={handleFaceUpload} className="hidden" />
           </label>
           {customFaceUrl && (
             <button
               onClick={resetFace}
-              title="Reset to default avatar"
+              title="Reset to default character avatar"
               className="rounded-full border border-white/15 bg-white/10 p-1.5 text-white/75 hover:bg-white/20"
             >
               <RotateCcw className="h-3.5 w-3.5" />
@@ -193,15 +246,14 @@ export default function AIAvatarStage({
 
       {/* Animated Portrait Frame */}
       <div
-        className="relative flex h-64 w-64 items-center justify-center overflow-hidden rounded-full border border-white/20 bg-gradient-to-b from-slate-800/80 to-slate-950/90 shadow-[0_20px_60px_rgba(0,0,0,0.65)] transition-transform duration-150"
+        className={`relative flex h-64 w-64 items-center justify-center overflow-hidden rounded-full border border-white/20 bg-gradient-to-b ${preset.accent} shadow-[0_20px_60px_rgba(0,0,0,0.65)] transition-transform duration-150`}
         style={{
           transform: `rotate(${headTilt}deg) scale(${isSpeaking ? 1.015 + mouthOpen * 0.02 : 1})`,
         }}
       >
-        {/* Speaking Aura */}
         {isSpeaking && (
           <div
-            className="pointer-events-none absolute inset-0 rounded-full ring-4 ring-emerald-400/50 transition-opacity"
+            className={`pointer-events-none absolute inset-0 rounded-full ring-4 ${preset.ring} transition-opacity`}
             style={{ opacity: 0.35 + mouthOpen * 0.6 }}
           />
         )}
@@ -211,13 +263,12 @@ export default function AIAvatarStage({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={customFaceUrl}
-              alt="Custom Sauti Tanzania AI Face"
+              alt={`${preset.name} AI Face`}
               className="h-full w-full object-cover"
               style={{
                 transform: `scale(${1 + mouthOpen * 0.025}) translateY(${-mouthOpen * 1.5}px)`,
               }}
             />
-            {/* Subtle Blink / Expression Shadow & Lip-Sync Aperture Overlay */}
             {showLipOverlay && (
               <div
                 className="pointer-events-none absolute left-1/2 -translate-x-1/2 rounded-full bg-rose-950/85 shadow-inner transition-all duration-75"
@@ -231,7 +282,6 @@ export default function AIAvatarStage({
             )}
           </div>
         ) : (
-          /* Default Expressive Human-like SVG Face */
           <svg viewBox="0 0 200 200" className="h-full w-full">
             <defs>
               <radialGradient id="skinGrad" cx="50%" cy="42%" r="55%">
@@ -240,42 +290,82 @@ export default function AIAvatarStage({
               </radialGradient>
             </defs>
             <rect width="200" height="200" fill="#0f172a" />
-            {/* Neck & Shoulders */}
-            <path d="M55,200 C60,165 140,165 145,200 Z" fill="#1e293b" />
-            <rect x="84" y="142" width="32" height="30" rx="12" fill="#6f452c" />
+
+            {/* Character Outfit Variations */}
+            {characterStyle === "corporate" && (
+              <g>
+                {/* Tailored Navy Blazer & Crisp White Collar */}
+                <path d="M40,200 C48,158 152,158 160,200 Z" fill="#1e293b" />
+                <path d="M84,158 L100,190 L116,158 Z" fill="#f8fafc" />
+                <path d="M72,158 L88,195 L84,158 Z" fill="#0f172a" />
+                <path d="M128,158 L112,195 L116,158 Z" fill="#0f172a" />
+              </g>
+            )}
+            {characterStyle === "pop_culture" && (
+              <g>
+                {/* Streetwear Bomber Jacket & Neon Hoodie Accent */}
+                <path d="M38,200 C46,156 154,156 162,200 Z" fill="#701a75" />
+                <path d="M76,160 Q100,178 124,160 L124,200 L76,200 Z" fill="#f59e0b" />
+                <circle cx="100" cy="182" r="4" fill="#0f172a" />
+              </g>
+            )}
+            {characterStyle === "glam_bold" && (
+              <g>
+                {/* Glam Evening Fashion Silhouette & Gold Necklace */}
+                <path d="M44,200 C54,166 146,166 156,200 Z" fill="#881337" />
+                <path d="M78,158 Q100,174 122,158" stroke="#fbbf24" strokeWidth="2.5" fill="none" />
+                <circle cx="100" cy="166" r="3" fill="#fde68a" />
+              </g>
+            )}
+
+            {/* Neck */}
+            <rect x="85" y="138" width="30" height="28" rx="12" fill="#6f452c" />
             {/* Head */}
-            <ellipse cx="100" cy="96" rx="48" ry="58" fill="url(#skinGrad)" />
+            <ellipse cx="100" cy="94" rx="46" ry="55" fill="url(#skinGrad)" />
+
+            {/* Hair / Style */}
+            <path d="M52,86 C52,40 148,40 148,86 C142,54 58,54 52,86 Z" fill="#1c1917" />
+
+            {/* Pop Culture Stylish Glasses */}
+            {characterStyle === "pop_culture" && (
+              <g stroke="#fbbf24" strokeWidth="2.2" fill="rgba(255,255,255,0.08)">
+                <rect x="64" y="75" width="28" height="16" rx="5" />
+                <rect x="108" y="75" width="28" height="16" rx="5" />
+                <line x1="92" y1="82" x2="108" y2="82" />
+              </g>
+            )}
+
             {/* Eyebrows */}
             <path
-              d={`M68,${72 - browLift} Q78,${66 - browLift} 88,${72 - browLift}`}
+              d={`M68,${70 - browLift} Q78,${64 - browLift} 88,${70 - browLift}`}
               stroke="#1c1917"
               strokeWidth="3.5"
               fill="none"
               strokeLinecap="round"
             />
             <path
-              d={`M112,${72 - browLift} Q122,${66 - browLift} 132,${72 - browLift}`}
+              d={`M112,${70 - browLift} Q122,${64 - browLift} 132,${70 - browLift}`}
               stroke="#1c1917"
               strokeWidth="3.5"
               fill="none"
               strokeLinecap="round"
             />
             {/* Eyes */}
-            <ellipse cx="78" cy="84" rx="7.5" ry={isBlinking ? 1 : 5.5} fill="#ffffff" />
-            <ellipse cx="122" cy="84" rx="7.5" ry={isBlinking ? 1 : 5.5} fill="#ffffff" />
+            <ellipse cx="78" cy="83" rx="7.5" ry={isBlinking ? 1 : 5.5} fill="#ffffff" />
+            <ellipse cx="122" cy="83" rx="7.5" ry={isBlinking ? 1 : 5.5} fill="#ffffff" />
             {!isBlinking && (
               <>
-                <circle cx="78" cy="84" r="3.4" fill="#111827" />
-                <circle cx="122" cy="84" r="3.4" fill="#111827" />
-                <circle cx="79.5" cy="82.5" r="1.1" fill="#ffffff" />
-                <circle cx="123.5" cy="82.5" r="1.1" fill="#ffffff" />
+                <circle cx="78" cy="83" r="3.4" fill="#111827" />
+                <circle cx="122" cy="83" r="3.4" fill="#111827" />
+                <circle cx="79.5" cy="81.5" r="1.1" fill="#ffffff" />
+                <circle cx="123.5" cy="81.5" r="1.1" fill="#ffffff" />
               </>
             )}
             {/* Nose */}
-            <path d="M100,88 Q96,104 100,108 Q104,104 100,88" stroke="#4a2c1a" strokeWidth="2" fill="none" />
+            <path d="M100,87 Q96,102 100,106 Q104,102 100,87" stroke="#4a2c1a" strokeWidth="2" fill="none" />
             {/* Expressive Mouth */}
             <path
-              d={`M82,${124} Q100,${124 + smile * 10 + mouthOpen * 16} 118,${124}`}
+              d={`M82,${122} Q100,${122 + smile * 10 + mouthOpen * 16} 118,${122}`}
               fill={mouthOpen > 0.12 ? "#3b0a0a" : "none"}
               stroke="#3b0a0a"
               strokeWidth="3"
@@ -285,7 +375,6 @@ export default function AIAvatarStage({
         )}
       </div>
 
-      {/* Custom Face Lip-Sync Alignment Slider (shown when user uploads their own face) */}
       {customFaceUrl && (
         <div className="mt-3 flex w-full items-center justify-between gap-3 rounded-2xl border border-white/10 bg-black/25 px-3 py-2 text-[11px] text-white/75">
           <label className="flex items-center gap-1.5">
@@ -317,17 +406,17 @@ export default function AIAvatarStage({
           {isSpeaking ? (
             <>
               <Volume2 className="h-3.5 w-3.5 animate-pulse" />
-              <span>Speaking Tanzanian Kiswahili...</span>
+              <span>{preset.name} ({preset.subtitle}) Speaking...</span>
             </>
           ) : (
             <>
               <Sparkles className="h-3.5 w-3.5" />
-              <span>Ready to Listen & Learn</span>
+              <span>{preset.name} • {preset.subtitle}</span>
             </>
           )}
         </div>
         <p className="line-clamp-2 text-xs text-white/85">
-          {activeReplyText || "Habari! Sauti Tanzania AI ipo tayari kuzungumza na kujifunza nawe."}
+          {activeReplyText || `Habari! Mimi ni ${preset.name}, nipo tayari kuzungumza nawe.`}
         </p>
       </div>
     </div>

@@ -113,6 +113,7 @@ async def voice_websocket(websocket: WebSocket, session_id: str):
                 session_context=session_context,
                 history=history,
                 viewer_name=msg.get("viewer_name") if msg_type == "livestream_chat" else None,
+                character_style=msg.get("character_style", "corporate"),
             )
             session_context = ai_out["updated_context"]
             history.append({"role": "user", "content": user_text})
