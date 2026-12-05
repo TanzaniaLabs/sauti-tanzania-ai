@@ -175,7 +175,7 @@ STREAM_HTML = """<!doctype html>
     function loadCharacter(style) {
       characterStyle = style || "pop_culture";
       img = new Image();
-      img.src = `/static/avatars/${characterStyle}.jpg`;
+      img.src = `/static/avatars/${characterStyle}.png`;
     }
     loadCharacter(characterStyle);
 

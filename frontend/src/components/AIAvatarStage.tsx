@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 
 export type CharacterStyle = "corporate" | "pop_culture" | "glam_bold";
+export type AvatarBgStyle = "wine" | "gray";
 
 export interface FacialCues {
   emotion?: string;
@@ -17,6 +18,7 @@ interface AIAvatarStageProps {
   speechPulse?: number;
   facialCues: FacialCues;
   characterStyle: CharacterStyle;
+  avatarBg?: AvatarBgStyle;
   mouthYPercent?: number;
   showLipOverlay?: boolean;
   customFaceUrl?: string | null;
@@ -55,6 +57,7 @@ export default function AIAvatarStage({
   speechPulse = 0,
   facialCues,
   characterStyle,
+  avatarBg = "wine",
   mouthYPercent = 25,
   showLipOverlay = true,
   customFaceUrl = null,
@@ -64,6 +67,7 @@ export default function AIAvatarStage({
   const isSpeakingRef = useRef(isSpeaking);
   const isListeningRef = useRef(isListening);
   const facialCuesRef = useRef(facialCues);
+  const avatarBgRef = useRef(avatarBg);
   const mouthYRef = useRef(mouthYPercent);
   const showLipRef = useRef(showLipOverlay);
   const wordPulseEnergyRef = useRef(0);
@@ -71,6 +75,7 @@ export default function AIAvatarStage({
   isSpeakingRef.current = isSpeaking;
   isListeningRef.current = isListening;
   facialCuesRef.current = facialCues;
+  avatarBgRef.current = avatarBg;
   mouthYRef.current = mouthYPercent;
   showLipRef.current = showLipOverlay;
 
@@ -81,8 +86,7 @@ export default function AIAvatarStage({
   }, [speechPulse]);
 
   const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
-  const preset = CHARACTER_PRESETS[characterStyle];
-  const activeImageSrc = customFaceUrl || `${basePath}/avatars/${characterStyle}.jpg`;
+  const activeImageSrc = customFaceUrl || `${basePath}/avatars/${characterStyle}.png`;
 
   useEffect(() => {
     const image = new Image();
@@ -139,19 +143,24 @@ export default function AIAvatarStage({
 
       ctx.clearRect(0, 0, w, h);
 
+      // Full-frame studio background (Wine Red or Gray) behind transparent avatar
+      const bgGrad = ctx.createRadialGradient(w / 2, h * 0.35, 30, w / 2, h / 2, w * 0.85);
+      if (avatarBgRef.current === "gray") {
+        bgGrad.addColorStop(0, "#3a3f4b");
+        bgGrad.addColorStop(1, "#1b1d22");
+      } else {
+        bgGrad.addColorStop(0, "#68162c");
+        bgGrad.addColorStop(1, "#2a0b14");
+      }
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, w, h);
+
       if (imgRef.current) {
         const img = imgRef.current;
         // Fit full height inside the square so head + full torso/mid-stomach remain visible
         const scale = Math.min(w / img.width, h / img.height);
         const drawW = img.width * scale;
         const drawH = img.height * scale;
-
-        // Subtle studio backdrop behind the sides of the torso portrait
-        const bgGrad = ctx.createRadialGradient(w / 2, h * 0.35, 30, w / 2, h / 2, w * 0.75);
-        bgGrad.addColorStop(0, "#3b101d");
-        bgGrad.addColorStop(1, "#16181d");
-        ctx.fillStyle = bgGrad;
-        ctx.fillRect(0, 0, w, h);
 
         ctx.save();
         ctx.translate(w / 2, h / 2 + breathY + nodY);

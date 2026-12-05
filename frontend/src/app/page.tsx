@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Menu, Upload, X } from "lucide-react";
 import AIAvatarStage, {
+  AvatarBgStyle,
   CHARACTER_PRESETS,
   CharacterStyle,
   FacialCues,
@@ -15,6 +16,7 @@ export default function NaimaSquareStudio() {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [speechPulse, setSpeechPulse] = useState(0);
   const [characterStyle, setCharacterStyle] = useState<CharacterStyle>("corporate");
+  const [avatarBg, setAvatarBg] = useState<AvatarBgStyle>("wine");
   const [facialCues, setFacialCues] = useState<FacialCues>({ emotion: "warm", energy_level: 0.6 });
   const [mouthYPercent, setMouthYPercent] = useState(25);
   const [showLipOverlay, setShowLipOverlay] = useState(true);
@@ -257,6 +259,7 @@ export default function NaimaSquareStudio() {
           speechPulse={speechPulse}
           facialCues={facialCues}
           characterStyle={characterStyle}
+          avatarBg={avatarBg}
           mouthYPercent={mouthYPercent}
           showLipOverlay={showLipOverlay}
           customFaceUrl={customFaceUrl}
@@ -305,6 +308,28 @@ export default function NaimaSquareStudio() {
                     {CHARACTER_PRESETS[key].name}
                   </button>
                 ))}
+              </div>
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  onClick={() => setAvatarBg("wine")}
+                  className={`rounded-xl py-1.5 font-medium transition ${
+                    avatarBg === "wine"
+                      ? "bg-[#68162c] text-white ring-1 ring-white/25"
+                      : "bg-black/35 text-white/70 hover:text-white"
+                  }`}
+                >
+                  Wine Red Bg
+                </button>
+                <button
+                  onClick={() => setAvatarBg("gray")}
+                  className={`rounded-xl py-1.5 font-medium transition ${
+                    avatarBg === "gray"
+                      ? "bg-[#3a3f4b] text-white ring-1 ring-white/25"
+                      : "bg-black/35 text-white/70 hover:text-white"
+                  }`}
+                >
+                  Gray Bg
+                </button>
               </div>
               <div className="flex items-center justify-between pt-1">
                 <label className="cursor-pointer rounded-xl border border-white/15 bg-black/35 px-3 py-1.5 hover:bg-black/55">
