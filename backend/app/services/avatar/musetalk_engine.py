@@ -136,6 +136,7 @@ class MuseTalkEngine:
 
     def download_weights(self) -> Dict[str, Any]:
         """Download required MuseTalk v1.5, sd-vae-ft-mse, and whisper-tiny weights from HuggingFace."""
+        os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
         from huggingface_hub import hf_hub_download
 
         MUSETALK_MODELS_DIR.mkdir(parents=True, exist_ok=True)
