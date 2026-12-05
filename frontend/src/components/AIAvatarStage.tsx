@@ -31,7 +31,7 @@ export const CHARACTER_PRESETS: Record<
     outfitLabel: "Corporate",
     accent: "from-slate-700 to-slate-900",
     ring: "ring-sky-400/50",
-    mouthTop: 0.29,
+    mouthTop: 0.25,
     mouthLeft: 0.51,
   },
   pop_culture: {
@@ -40,7 +40,7 @@ export const CHARACTER_PRESETS: Record<
     outfitLabel: "Pop Culture",
     accent: "from-fuchsia-600/40 to-amber-500/30",
     ring: "ring-fuchsia-400/60",
-    mouthTop: 0.29,
+    mouthTop: 0.25,
     mouthLeft: 0.51,
   },
   glam_bold: {
@@ -49,7 +49,7 @@ export const CHARACTER_PRESETS: Record<
     outfitLabel: "Glam Style",
     accent: "from-rose-600/40 to-emerald-500/30",
     ring: "ring-rose-400/60",
-    mouthTop: 0.29,
+    mouthTop: 0.25,
     mouthLeft: 0.51,
   },
 };
@@ -217,7 +217,7 @@ export default function AIAvatarStage({
         ctx.fillStyle = "rgba(45, 22, 12, 0.30)";
         ctx.filter = "blur(3px)";
         ctx.beginPath();
-        ctx.ellipse(w * 0.5, h * 0.215 + breathY + nodY, w * 0.14, h * 0.013, tiltRad, 0, Math.PI * 2);
+        ctx.ellipse(w * 0.5, h * 0.185 + breathY + nodY, w * 0.14, h * 0.011, tiltRad, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
@@ -340,7 +340,7 @@ export default function AIAvatarStage({
 
       {/* Real-Time AI Video Persona Canvas (Mid-Stomach Up) */}
       <div
-        className={`relative aspect-[3/4] w-full max-w-[300px] overflow-hidden rounded-[24px] border border-white/20 bg-gradient-to-b ${preset.accent} shadow-[0_20px_60px_rgba(0,0,0,0.65)]`}
+        className={`relative aspect-[4/7] w-full max-w-[290px] overflow-hidden rounded-[24px] border border-white/20 bg-gradient-to-b ${preset.accent} shadow-[0_20px_60px_rgba(0,0,0,0.65)]`}
       >
         {isSpeaking && (
           <div className={`pointer-events-none absolute inset-0 z-10 rounded-[24px] ring-4 ${preset.ring}`} />
@@ -355,8 +355,8 @@ export default function AIAvatarStage({
 
         <canvas
           ref={canvasRef}
-          width={360}
-          height={480}
+          width={320}
+          height={560}
           className="h-full w-full object-cover"
         />
 
