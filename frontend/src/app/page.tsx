@@ -691,8 +691,22 @@ export default function SautiTanzaniaDashboard() {
           )}
 
           {activeTab === "interview" && (
-            <div className="grid gap-6 lg:grid-cols-3">
-              <section className="space-y-3 rounded-[24px] border border-white/15 bg-white/[0.05] p-5 text-xs backdrop-blur-xl">
+            <div className="grid gap-6 lg:grid-cols-12">
+              <div className="space-y-4 lg:col-span-4">
+                <AIAvatarStage
+                  isSpeaking={isSpeaking}
+                  audioElement={audioRef.current}
+                  facialCues={facialCues}
+                  activeReplyText={
+                    interviewLog[interviewLog.length - 1]?.speaker === "assistant"
+                      ? interviewLog[interviewLog.length - 1].text
+                      : activeReplyText
+                  }
+                  characterStyle={characterStyle}
+                  onChangeCharacterStyle={setCharacterStyle}
+                />
+              </div>
+              <section className="space-y-3 rounded-[24px] border border-white/15 bg-white/[0.05] p-5 text-xs backdrop-blur-xl lg:col-span-3">
                 <h2 className="text-sm font-semibold">Configure AI Interview</h2>
                 <input
                   value={interviewTitle}
@@ -743,7 +757,7 @@ export default function SautiTanzaniaDashboard() {
                 )}
               </section>
 
-              <section className="flex flex-col rounded-[24px] border border-white/15 bg-white/[0.05] p-5 backdrop-blur-xl lg:col-span-2">
+              <section className="flex flex-col rounded-[24px] border border-white/15 bg-white/[0.05] p-5 backdrop-blur-xl lg:col-span-5">
                 <h2 className="mb-3 text-sm font-semibold">Interview Transcript & Consent Flow</h2>
                 <div className="mb-4 flex-1 space-y-2 overflow-y-auto rounded-2xl border border-white/10 bg-black/35 p-4 min-h-[260px]">
                   {interviewLog.map((m, idx) => (
