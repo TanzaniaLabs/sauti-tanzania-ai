@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { ImagePlus, RotateCcw, Sparkles, Video, Volume2 } from "lucide-react";
+import { ImagePlus, RotateCcw, Video } from "lucide-react";
 
 export type CharacterStyle = "corporate" | "pop_culture" | "glam_bold";
 
@@ -364,28 +364,6 @@ export default function AIAvatarStage({
           height={560}
           className="h-full w-full object-cover"
         />
-
-        {/* Subtitle Bar */}
-        <div className="pointer-events-none absolute bottom-2.5 left-2.5 right-2.5 z-10 rounded-2xl border border-white/15 bg-black/55 px-3 py-2 backdrop-blur-md">
-          <div className="flex items-center justify-between text-[10px] font-medium text-emerald-300">
-            <span className="flex items-center gap-1">
-              {isSpeaking ? (
-                <>
-                  <Volume2 className="h-3 w-3 animate-pulse" />
-                  <span>{preset.name} Speaking...</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles className="h-3 w-3" />
-                  <span>{preset.name} • {preset.subtitle}</span>
-                </>
-              )}
-            </span>
-          </div>
-          <p className="mt-0.5 line-clamp-2 text-[11px] text-white/90">
-            {activeReplyText || `Habari! Mimi ni ${preset.name}, nipo tayari kuzungumza nawe.`}
-          </p>
-        </div>
       </div>
 
       {/* Lip-Sync Calibration Controls */}
