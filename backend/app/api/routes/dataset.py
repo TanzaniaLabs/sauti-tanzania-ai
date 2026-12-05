@@ -1,8 +1,10 @@
 """Administrator-only Tanzanian Swahili Speech Dataset Management routes."""
 
+import math
 import uuid
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
+import numpy as np
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -13,7 +15,8 @@ from app.core.database import get_db
 from app.core.security import UserRole, get_client_ip, require_roles
 from app.models.domain import AudioDatasetItem, User
 from app.services.asr.asr_engine import asr_registry
-from app.services.asr.tanzanian_lexicon import TANZANIAN_REGIONS
+from app.services.asr.audio_processor import detect_speech_segments, normalize_audio_bytes
+from app.services.asr.tanzanian_lexicon import TANZANIAN_REGIONS, classify_tokens
 from app.services.storage import audio_storage
 
 router = APIRouter(prefix="/api/dataset", tags=["Dataset Management"])
@@ -231,3 +234,107 @@ async def export_approved_dataset(
             for i in items
         ],
     }
+
+
+LEARNED_STYLE_PROFILE: Dict[str, Any] = {
+    "tone": "warm_conversational",
+    "speaking_pace": "natural",
+    "avg_pause_ms": 320,
+    "learned_scripts": [],
+    "last_analyzed_duration_sec": 0.0,
+}
+
+
+class ScriptUploadRequest(BaseModel):
+    title: str = "Custom Script"
+    script_text: str
+    style_notes: str = "Tanzanian Kiswahili natural tone"
+
+
+@router.post("/analyze-long-audio")
+async def analyze_long_audio(
+    file: UploadFile = File(...),
+    script_text: str = Form(""),
+    region: str = Form("Dar es Salaam"),
+):
+    """
+    Accepts long-form audio up to 1hr 30min (5400s), processes in 30-second windows,
+    extracts natural tone, speaking pace, pause cadence, SNR, and updates the learned profile.
+    """
+    raw = await file.read()
+    if not raw:
+        raise HTTPException(status_code=400, detail="Audio file is empty")
+
+    ext = (file.filename or "audio.wav").split(".")[-1].lower()
+    samples, sr = normalize_audio_bytes(raw, file_ext=ext)
+    total_sec = len(samples) / float(sr)
+    if total_sec > 5400.0:
+        raise HTTPException(status_code=400, detail="Audio exceeds 1hr 30min (5400s) limit")
+
+    # Analyze in 30-second chunks so 90-minute recordings process cleanly
+    chunk_samples = sr * 30
+    snrs: List[float] = []
+    speeds: List[str] = []
+    total_segments = 0
+    pause_gaps: List[float] = []
+
+    for start in range(0, len(samples), chunk_samples):
+        chunk = samples[start : start + chunk_samples]
+        proc = detect_speech_segments(chunk, sample_rate=sr)
+        if math.isfinite(proc.snr_db):
+            snrs.append(proc.snr_db)
+        speeds.append(proc.speaking_speed_estimate)
+        total_segments += len(proc.speech_segments)
+        for idx in range(1, len(proc.speech_segments)):
+            gap = proc.speech_segments[idx].start_sec - proc.speech_segments[idx - 1].end_sec
+            if gap > 0.05:
+                pause_gaps.append(gap * 1000.0)
+
+    avg_snr = round(sum(snrs) / max(1, len(snrs)), 2)
+    avg_pause_ms = round(sum(pause_gaps) / max(1, len(pause_gaps)), 1) if pause_gaps else 310.0
+    dominant_speed = max(set(speeds), key=speeds.count) if speeds else "normal"
+    tone = "expressive_warm" if avg_snr > 12 else "calm_grounded"
+
+    text_analysis = classify_tokens(script_text) if script_text.strip() else {}
+    LEARNED_STYLE_PROFILE.update(
+        {
+            "tone": tone,
+            "speaking_pace": dominant_speed,
+            "avg_pause_ms": avg_pause_ms,
+            "last_analyzed_duration_sec": round(total_sec, 2),
+            "speech_segments_detected": total_segments,
+            "avg_snr_db": avg_snr,
+            "region": region,
+            "filename": file.filename,
+        }
+    )
+    if script_text.strip():
+        LEARNED_STYLE_PROFILE["learned_scripts"].append(script_text.strip()[:500])
+
+    return {
+        "status": "analyzed_and_learned",
+        "filename": file.filename,
+        "duration_seconds": round(total_sec, 2),
+        "duration_formatted": f"{int(total_sec // 60)}m {int(total_sec % 60)}s",
+        "max_supported": "90m (1hr 30min)",
+        "learned_profile": LEARNED_STYLE_PROFILE,
+        "script_analysis": text_analysis,
+    }
+
+
+@router.post("/upload-script")
+async def upload_training_script(payload: ScriptUploadRequest):
+    if not payload.script_text.strip():
+        raise HTTPException(status_code=400, detail="Script text cannot be empty")
+    LEARNED_STYLE_PROFILE["learned_scripts"].append(payload.script_text.strip())
+    return {
+        "status": "script_learned",
+        "title": payload.title,
+        "total_scripts": len(LEARNED_STYLE_PROFILE["learned_scripts"]),
+        "learned_profile": LEARNED_STYLE_PROFILE,
+    }
+
+
+@router.get("/learned-profile")
+async def get_learned_profile():
+    return LEARNED_STYLE_PROFILE
