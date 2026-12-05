@@ -1,5 +1,6 @@
 """AI Interview Engine & Multi-Format Reporting routes."""
 
+import base64
 from datetime import datetime, timezone
 from typing import Any, Dict, List
 
@@ -11,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.security import UserRole, get_current_user, require_roles
 from app.models.domain import InterviewConfig, InterviewSession, User
+from app.services.conversation.engine import infer_emotion_and_cues
 from app.services.interview.engine import DEFAULT_TZ_OPENING, process_interview_turn
 from app.services.reporting.exporter import (
     build_report_payload,
@@ -19,6 +21,7 @@ from app.services.reporting.exporter import (
     export_report_json,
     export_report_pdf,
 )
+from app.services.tts.tts_engine import synthesize_wav_bytes
 
 router = APIRouter(prefix="/api/interviews", tags=["AI Interviews & Reports"])
 
@@ -42,6 +45,8 @@ class StartInterviewRequest(BaseModel):
 
 class InterviewTurnRequest(BaseModel):
     participant_text: str
+    voice_id: str = "tz-dar-amina-v1"
+    include_tts_audio: bool = False
 
 
 @router.post("/configs")
@@ -179,6 +184,12 @@ async def submit_interview_turn(
         )
 
     await db.commit()
+    facial = infer_emotion_and_cues(payload.participant_text, result["ai_message"], False)
+    audio_b64 = None
+    if payload.include_tts_audio:
+        wav = synthesize_wav_bytes(result["ai_message"], voice_id=payload.voice_id)
+        audio_b64 = base64.b64encode(wav).decode("ascii")
+
     return {
         "session_id": session.id,
         "ai_message": result["ai_message"],
@@ -186,6 +197,9 @@ async def submit_interview_turn(
         "consent_granted": session.consent_granted,
         "current_question_index": session.current_question_index,
         "summary": session.summary_json,
+        "emotion": facial["emotion"],
+        "facial_cues": facial,
+        "tts_audio_base64": audio_b64,
     }
 
 

@@ -26,8 +26,8 @@ export const CHARACTER_PRESETS: Record<
   { name: string; subtitle: string; outfitLabel: string; accent: string; ring: string; mouthTop: number; mouthLeft: number }
 > = {
   corporate: {
-    name: "NAIMA AI",
-    subtitle: "Corporate Executive",
+    name: "Nia",
+    subtitle: "Corporate Interviewer",
     outfitLabel: "Corporate",
     accent: "from-slate-700 to-slate-900",
     ring: "ring-sky-400/50",
@@ -35,7 +35,7 @@ export const CHARACTER_PRESETS: Record<
     mouthLeft: 51,
   },
   pop_culture: {
-    name: "NAIMA AI",
+    name: "Ada",
     subtitle: "Pop Culture & Live",
     outfitLabel: "Pop Culture",
     accent: "from-fuchsia-600/40 to-amber-500/30",
@@ -44,7 +44,7 @@ export const CHARACTER_PRESETS: Record<
     mouthLeft: 51,
   },
   glam_bold: {
-    name: "NAIMA AI",
+    name: "Mapenzi",
     subtitle: "Glam & Bold Studio",
     outfitLabel: "Glam Style",
     accent: "from-rose-600/40 to-emerald-500/30",

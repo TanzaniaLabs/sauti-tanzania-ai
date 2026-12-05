@@ -333,15 +333,36 @@ export default function SautiTanzaniaDashboard() {
     const text = interviewInput.trim();
     setInterviewLog((prev) => [...prev, { speaker: "user", text }]);
     setInterviewInput("");
-    const res = await apiRequest<{ ai_message: string }>(
+    const res = await apiRequest<{
+      ai_message: string;
+      emotion?: string;
+      facial_cues?: FacialCues;
+      tts_audio_base64?: string;
+    }>(
       `/api/interviews/sessions/${interviewSessionId}/turn`,
       {
         method: "POST",
-        body: JSON.stringify({ participant_text: text }),
+        body: JSON.stringify({
+          participant_text: text,
+          voice_id: voiceId,
+          include_tts_audio: true,
+        }),
       },
       token
     );
     setInterviewLog((prev) => [...prev, { speaker: "assistant", text: res.ai_message }]);
+    setFacialCues({ emotion: res.emotion || "warm", ...(res.facial_cues || {}) });
+    setActiveReplyText(res.ai_message);
+    if (res.tts_audio_base64 && audioRef.current) {
+      audioRef.current.src = `data:audio/wav;base64,${res.tts_audio_base64}`;
+      setIsSpeaking(true);
+      audioRef.current.onended = () => setIsSpeaking(false);
+      audioRef.current.play().catch(() => {
+        speakWithBrowserFallback(res.ai_message);
+      });
+    } else {
+      speakWithBrowserFallback(res.ai_message);
+    }
   };
 
   const uploadDatasetItem = async () => {
