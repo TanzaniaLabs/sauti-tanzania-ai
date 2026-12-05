@@ -66,6 +66,8 @@ export default function SautiTanzaniaDashboard() {
   const [wsConnected, setWsConnected] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [speechPulse, setSpeechPulse] = useState(0);
+  const [liveInterim, setLiveInterim] = useState("");
   const [languagePref, setLanguagePref] = useState("sw-TZ");
   const [channel, setChannel] = useState("livestream_tiktok");
   const [voiceId, setVoiceId] = useState("tz-dar-amina-v1");
@@ -81,7 +83,10 @@ export default function SautiTanzaniaDashboard() {
   const [autoReadChat, setAutoReadChat] = useState(true);
 
   const wsRef = useRef<WebSocket | null>(null);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recognitionRef = useRef<{ stop: () => void } | null>(null);
+  const micStreamRef = useRef<MediaStream | null>(null);
+  const isRecordingRef = useRef(false);
+  const isSpeakingRef = useRef(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   // Interview state
@@ -105,16 +110,34 @@ export default function SautiTanzaniaDashboard() {
   // Admin state
   const [adminData, setAdminData] = useState<Record<string, unknown> | null>(null);
 
-  const speakWithBrowserFallback = (text: string) => {
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = languagePref === "en" ? "en-US" : "sw-KE";
-      utter.rate = 0.98;
-      utter.onstart = () => setIsSpeaking(true);
-      utter.onend = () => setIsSpeaking(false);
-      window.speechSynthesis.speak(utter);
-    }
+  const speakWithNaturalVoice = (text: string) => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    const voices = window.speechSynthesis.getVoices();
+    const preferred = voices.find((v) =>
+      /samantha|victoria|karen|zira|aria|google us english|swahili/i.test(v.name)
+    );
+    if (preferred) utter.voice = preferred;
+    utter.lang = languagePref === "en" ? "en-US" : "sw-KE";
+    utter.rate = 0.98;
+    utter.pitch = 1.05;
+    utter.onstart = () => {
+      isSpeakingRef.current = true;
+      setIsSpeaking(true);
+    };
+    utter.onboundary = () => {
+      setSpeechPulse((p) => p + 1);
+    };
+    utter.onend = () => {
+      isSpeakingRef.current = false;
+      setIsSpeaking(false);
+    };
+    utter.onerror = () => {
+      isSpeakingRef.current = false;
+      setIsSpeaking(false);
+    };
+    window.speechSynthesis.speak(utter);
   };
 
   const connectWebSocket = () => {
@@ -156,20 +179,10 @@ export default function SautiTanzaniaDashboard() {
           ...(data.facial_cues || {}),
         });
         setActiveReplyText(data.ai_reply);
-
-        if (data.tts_audio_base64 && audioRef.current) {
-          audioRef.current.src = `data:audio/wav;base64,${data.tts_audio_base64}`;
-          setIsSpeaking(true);
-          audioRef.current.onended = () => setIsSpeaking(false);
-          audioRef.current.play().catch(() => {
-            speakWithBrowserFallback(data.ai_reply);
-          });
-        } else {
-          speakWithBrowserFallback(data.ai_reply);
-        }
+        speakWithNaturalVoice(data.ai_reply);
       } else if (data.type === "interrupted_ack") {
+        isSpeakingRef.current = false;
         setIsSpeaking(false);
-        if (audioRef.current) audioRef.current.pause();
         if (typeof window !== "undefined" && "speechSynthesis" in window) {
           window.speechSynthesis.cancel();
         }
@@ -262,37 +275,105 @@ export default function SautiTanzaniaDashboard() {
 
   const toggleMic = async () => {
     if (isRecording) {
-      mediaRecorderRef.current?.stop();
+      isRecordingRef.current = false;
+      recognitionRef.current?.stop();
+      recognitionRef.current = null;
+      micStreamRef.current?.getTracks().forEach((t) => t.stop());
+      micStreamRef.current = null;
+      setLiveInterim("");
       setIsRecording(false);
       return;
     }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mr = new MediaRecorder(stream);
-      const chunks: BlobPart[] = [];
-      mr.ondataavailable = (e) => chunks.push(e.data);
-      mr.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(chunks, { type: "audio/webm" });
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          const b64 = String(reader.result).split(",")[1] || "";
-          ensureWsAndSend({
-            type: "audio_chunk",
-            audio_base64: b64,
-            file_ext: "webm",
-            language_preference: languagePref,
-            voice_id: voiceId,
-          });
-        };
-        reader.readAsDataURL(blob);
+
+    const win = window as unknown as {
+      SpeechRecognition?: new () => {
+        continuous: boolean;
+        interimResults: boolean;
+        lang: string;
+        onresult: ((ev: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
+        onerror: ((ev: { error: string }) => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+        stop: () => void;
       };
-      mr.start();
-      mediaRecorderRef.current = mr;
-      setIsRecording(true);
+      webkitSpeechRecognition?: new () => {
+        continuous: boolean;
+        interimResults: boolean;
+        lang: string;
+        onresult: ((ev: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
+        onerror: ((ev: { error: string }) => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+        stop: () => void;
+      };
+    };
+
+    const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setAuthStatus("Live Speech Recognition requires Chrome or Edge. You can still type below.");
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+      micStreamRef.current = stream;
     } catch {
       setAuthStatus("Microphone permission denied or unavailable.");
+      return;
     }
+
+    const rec = new SpeechRec();
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.lang = languagePref === "en" ? "en-US" : "sw-TZ";
+
+    rec.onresult = (ev) => {
+      if (isSpeakingRef.current) return; // Prevent echo loop while NAIMA speaks
+      let interim = "";
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        const res = ev.results[i];
+        const txt = res[0]?.transcript?.trim() || "";
+        if (res.isFinal && txt) {
+          setLiveInterim("");
+          ensureWsAndSend({
+            type: "text_turn",
+            text: txt,
+            language_preference: languagePref,
+            voice_id: voiceId,
+            character_style: characterStyle,
+          });
+        } else {
+          interim += txt + " ";
+        }
+      }
+      if (interim.trim()) setLiveInterim(interim.trim());
+    };
+
+    rec.onerror = (ev) => {
+      if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
+        setAuthStatus("Microphone permission denied.");
+        isRecordingRef.current = false;
+        setIsRecording(false);
+      }
+    };
+
+    rec.onend = () => {
+      if (isRecordingRef.current) {
+        try {
+          rec.start();
+        } catch {
+          // ignore restart race
+        }
+      }
+    };
+
+    recognitionRef.current = rec;
+    isRecordingRef.current = true;
+    rec.start();
+    setIsRecording(true);
+    setAuthStatus("Listening live — speak in Kiswahili or English...");
   };
 
   const markSavedForTraining = (idx: number) => {
@@ -379,16 +460,7 @@ export default function SautiTanzaniaDashboard() {
     setInterviewLog((prev) => [...prev, { speaker: "assistant", text: res.ai_message }]);
     setFacialCues({ emotion: res.emotion || "warm", ...(res.facial_cues || {}) });
     setActiveReplyText(res.ai_message);
-    if (res.tts_audio_base64 && audioRef.current) {
-      audioRef.current.src = `data:audio/wav;base64,${res.tts_audio_base64}`;
-      setIsSpeaking(true);
-      audioRef.current.onended = () => setIsSpeaking(false);
-      audioRef.current.play().catch(() => {
-        speakWithBrowserFallback(res.ai_message);
-      });
-    } else {
-      speakWithBrowserFallback(res.ai_message);
-    }
+    speakWithNaturalVoice(res.ai_message);
   };
 
   const uploadDatasetItem = async () => {
@@ -523,9 +595,11 @@ export default function SautiTanzaniaDashboard() {
               <div className="space-y-4 lg:col-span-5">
                 <AIAvatarStage
                   isSpeaking={isSpeaking}
+                  isListening={isRecording}
+                  speechPulse={speechPulse}
                   audioElement={audioRef.current}
                   facialCues={facialCues}
-                  activeReplyText={activeReplyText}
+                  activeReplyText={liveInterim || activeReplyText}
                   characterStyle={characterStyle}
                   onChangeCharacterStyle={setCharacterStyle}
                 />
@@ -742,12 +816,15 @@ export default function SautiTanzaniaDashboard() {
               <div className="space-y-4 lg:col-span-4">
                 <AIAvatarStage
                   isSpeaking={isSpeaking}
+                  isListening={isRecording}
+                  speechPulse={speechPulse}
                   audioElement={audioRef.current}
                   facialCues={facialCues}
                   activeReplyText={
-                    interviewLog[interviewLog.length - 1]?.speaker === "assistant"
+                    liveInterim ||
+                    (interviewLog[interviewLog.length - 1]?.speaker === "assistant"
                       ? interviewLog[interviewLog.length - 1].text
-                      : activeReplyText
+                      : activeReplyText)
                   }
                   characterStyle={characterStyle}
                   onChangeCharacterStyle={setCharacterStyle}
