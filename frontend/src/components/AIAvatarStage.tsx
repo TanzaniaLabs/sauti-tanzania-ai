@@ -141,24 +141,31 @@ export default function AIAvatarStage({
 
       if (imgRef.current) {
         const img = imgRef.current;
-        // Fit width and align top so head, face, and upper torso stay crisp in the square frame
-        const scale = w / img.width;
-        const drawW = w;
+        // Fit full height inside the square so head + full torso/mid-stomach remain visible
+        const scale = Math.min(w / img.width, h / img.height);
+        const drawW = img.width * scale;
         const drawH = img.height * scale;
+
+        // Subtle studio backdrop behind the sides of the torso portrait
+        const bgGrad = ctx.createRadialGradient(w / 2, h * 0.35, 30, w / 2, h / 2, w * 0.75);
+        bgGrad.addColorStop(0, "#3b101d");
+        bgGrad.addColorStop(1, "#16181d");
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, w, h);
 
         ctx.save();
         ctx.translate(w / 2, h / 2 + breathY + nodY);
         ctx.rotate(tiltRad);
         ctx.scale(zoom, zoom);
-        ctx.drawImage(img, -drawW / 2, -h / 2, drawW, drawH);
+        ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
 
         if (showLipRef.current && speaking && syllableWave > 0.08) {
-          const mouthCanvasY = -h / 2 + drawH * (mouthYRef.current / 100);
-          const jawDrop = syllableWave * 4.8;
+          const mouthCanvasY = -drawH / 2 + drawH * (mouthYRef.current / 100);
+          const jawDrop = syllableWave * 4.0;
 
           ctx.fillStyle = `rgba(38, 8, 12, ${0.46 * syllableWave})`;
           ctx.beginPath();
-          ctx.ellipse(0, mouthCanvasY + 1, 10 + syllableWave * 4, 1.5 + jawDrop * 0.7, 0, 0, Math.PI * 2);
+          ctx.ellipse(0, mouthCanvasY + 1, 7 + syllableWave * 3, 1.2 + jawDrop * 0.6, 0, 0, Math.PI * 2);
           ctx.fill();
 
           const srcY = (mouthYRef.current / 100) * img.height;
@@ -182,7 +189,7 @@ export default function AIAvatarStage({
           ctx.fillStyle = "rgba(45, 22, 12, 0.32)";
           ctx.filter = "blur(3px)";
           ctx.beginPath();
-          ctx.ellipse(0, -h / 2 + drawH * 0.185, w * 0.14, drawH * 0.011, 0, 0, Math.PI * 2);
+          ctx.ellipse(0, -drawH / 2 + drawH * 0.185, drawW * 0.14, drawH * 0.011, 0, 0, Math.PI * 2);
           ctx.fill();
           ctx.filter = "none";
         }
