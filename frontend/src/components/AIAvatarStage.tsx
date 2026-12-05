@@ -130,29 +130,16 @@ export default function AIAvatarStage({
           )
         : 0;
 
-      const breathY = Math.sin(t * 1.4) * 1.8;
-      const energy = facialCuesRef.current.energy_level ?? 0.6;
-      const browRaise = facialCuesRef.current.eyebrow_raise ?? 0.35;
-      const tiltRad = speaking
-        ? Math.sin(t * 1.9) * (0.018 + energy * 0.014) + Math.cos(t * 0.9) * 0.008
-        : listening
-        ? Math.sin(t * 1.2) * 0.012
-        : Math.sin(t * 0.6) * 0.005;
-      const nodY = speaking ? Math.sin(t * 3.6) * (2.2 + browRaise * 2.2) : listening ? Math.sin(t * 2.1) * 1.4 : 0;
-      const zoom = speaking ? 1.024 + syllableWave * 0.012 : listening ? 1.018 : 1.01 + Math.sin(t * 1.4) * 0.003;
+      const breathY = Math.sin(t * 1.3) * 0.6;
+      // Grounded, steady studio posture matching 52.mov / 052.mov (no swinging or bouncing)
+      const tiltRad = 0;
+      const nodY = 0;
+      const zoom = 1.0;
 
       ctx.clearRect(0, 0, w, h);
 
-      // Full-frame studio background (Wine Red or Gray) behind transparent avatar
-      const bgGrad = ctx.createRadialGradient(w / 2, h * 0.35, 30, w / 2, h / 2, w * 0.85);
-      if (avatarBgRef.current === "gray") {
-        bgGrad.addColorStop(0, "#3a3f4b");
-        bgGrad.addColorStop(1, "#1b1d22");
-      } else {
-        bgGrad.addColorStop(0, "#68162c");
-        bgGrad.addColorStop(1, "#2a0b14");
-      }
-      ctx.fillStyle = bgGrad;
+      // Solid studio wall background behind avatar (Wine Red or Gray, no spotlight halo)
+      ctx.fillStyle = avatarBgRef.current === "gray" ? "#2b2f38" : "#4a1020";
       ctx.fillRect(0, 0, w, h);
 
       if (imgRef.current) {
@@ -217,15 +204,7 @@ export default function AIAvatarStage({
   }, []);
 
   return (
-    <div
-      className={`relative aspect-square w-[min(460px,90vw)] overflow-hidden rounded-[32px] border transition-all duration-300 shadow-[0_30px_90px_rgba(0,0,0,0.65)] ${
-        isSpeaking
-          ? "border-rose-400/70 ring-4 ring-rose-500/30"
-          : isListening
-          ? "border-emerald-400/60 ring-4 ring-emerald-500/20"
-          : "border-white/15 bg-[#1b1d22]"
-      }`}
-    >
+    <div className="relative aspect-square w-[min(460px,90vw)] overflow-hidden rounded-[32px] border border-white/10 shadow-[0_30px_90px_rgba(0,0,0,0.65)]">
       <canvas ref={canvasRef} width={520} height={520} className="h-full w-full block" />
     </div>
   );

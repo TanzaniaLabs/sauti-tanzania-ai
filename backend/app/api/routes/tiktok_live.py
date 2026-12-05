@@ -283,13 +283,10 @@ STREAM_HTML = """<!doctype html>
         mouthOpen = Math.max(rms, wordPulse, wave);
       }
 
-      // Expression-driven head/body dynamics
-      const laughBounce = currentEmotion === "laugh" && isSpeaking ? Math.sin(t * 14) * 3.5 : 0;
-      const surprisedScale = currentEmotion === "surprised" ? 1.03 : 1.0;
-      const curiousTilt = currentEmotion === "curious" ? 0.032 : 0;
-      const breathY = Math.sin(t * 1.4) * 1.8 + laughBounce;
-      const tiltRad = (isSpeaking ? Math.sin(t * 1.9) * 0.022 : Math.sin(t * 0.6) * 0.006) + curiousTilt;
-      const zoom = (isSpeaking ? 1.022 + mouthOpen * 0.014 : 1.01) * surprisedScale;
+      // Steady grounded studio posture matching 52.mov / 052.mov (no swinging)
+      const breathY = Math.sin(t * 1.3) * 0.6;
+      const tiltRad = 0;
+      const zoom = 1.0;
 
       ctx.clearRect(0, 0, w, h);
 
