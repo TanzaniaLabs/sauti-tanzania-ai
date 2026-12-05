@@ -136,7 +136,7 @@ export default function SautiTanzaniaDashboard() {
           },
           {
             speaker: "assistant",
-            author: "Sauti Tanzania AI",
+            author: "NAIMA AI",
             text: data.ai_reply,
             emotion: data.emotion,
             latencyMs: data.latency_ms,
@@ -385,10 +385,10 @@ export default function SautiTanzaniaDashboard() {
               </div>
               <div>
                 <h1 className="text-sm font-semibold tracking-tight text-white">
-                  Sauti Tanzania AI
+                  NAIMA AI
                 </h1>
                 <p className="text-[11px] text-white/55">
-                  Live Kiswahili Voice Studio • Expressive Avatar • Livestream Chat
+                  Sauti Tanzania • Live Kiswahili Voice, Avatar & Livestream Studio
                 </p>
               </div>
             </div>

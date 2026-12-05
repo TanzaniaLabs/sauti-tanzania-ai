@@ -169,17 +169,17 @@ async def generate_conversational_reply(
             asked_topics.append("greeting")
         if language_preference == "en":
             reply = (
-                f"Hello {greeting_prefix}welcome! I am Sauti Tanzania AI. "
+                f"Hello {greeting_prefix}welcome! I am NAIMA AI. "
                 "How can I help you today—would you like to chat, run a livestream Q&A, or start an interview?"
             )
         elif language_preference == "sw-en":
             reply = (
-                f"Mambo vipi {greeting_prefix}karibu sana kwenye Sauti Tanzania AI! "
+                f"Mambo vipi {greeting_prefix}karibu sana! Mimi ni NAIMA AI. "
                 "Leo tunaweza kufanya mazungumzo ya kawaida, livestream Q&A, au interview. Ungependa tuanze na lipi?"
             )
         else:
             reply = (
-                f"Nzuri sana {greeting_prefix}karibu kwenye Sauti Tanzania AI! "
+                f"Nzuri sana {greeting_prefix}karibu! Mimi ni NAIMA AI. "
                 "Habari za leo? Ungependa tuzungumze kuhusu nini au tuanze na kipindi gani leo?"
             )
     elif len(user_text.split()) < 3:
