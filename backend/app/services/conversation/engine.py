@@ -201,11 +201,11 @@ async def generate_conversational_reply(
             follow_up = " Kuna jambo jingine ungependa kuongeza?"
 
         if language_preference == "en":
-            reply = f"Thank you {greeting_prefix}I understand what you shared.{follow_up}"
+            reply = f"I hear you {greeting_prefix}and I appreciate you sharing that.{follow_up}"
         elif language_preference == "sw-en":
-            reply = f"Asante sana {greeting_prefix}nimekuelewa vizuri kuhusu point yako.{follow_up}"
+            reply = f"Nimekusikia vizuri {greeting_prefix}sio conversation ya haraka—tupo pamoja.{follow_up}"
         else:
-            reply = f"Asante sana {greeting_prefix}nimekuelewa vizuri.{follow_up}"
+            reply = f"Nimekusikia kwa makini {greeting_prefix}tuongee vizuri tu.{follow_up}"
 
     context["asked_topics"] = asked_topics
     final_reply = reply.strip()

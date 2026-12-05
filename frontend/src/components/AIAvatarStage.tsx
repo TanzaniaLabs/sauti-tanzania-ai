@@ -182,16 +182,21 @@ export default function AIAvatarStage({
         mouthOpen = rmsLevel > 0.05 ? rmsLevel : syllabic;
       }
 
-      const breathY = Math.sin(t * 1.6) * 2.2;
+      const breathY = Math.sin(t * 1.4) * 1.6;
       const energy = facialCuesRef.current.energy_level ?? 0.6;
-      const tiltRad = speaking ? Math.sin(t * 2.1) * (0.014 + energy * 0.012) : Math.sin(t * 0.7) * 0.004;
-      const zoom = speaking ? 1.02 + mouthOpen * 0.016 : 1.01 + Math.sin(t * 1.6) * 0.004;
+      const browRaise = facialCuesRef.current.eyebrow_raise ?? 0.35;
+      // Mirror reference video (52.mov / 052.mov): expressive head tilt while speaking, calm attentive settle when listening
+      const tiltRad = speaking
+        ? Math.sin(t * 1.8) * (0.016 + energy * 0.015) + Math.cos(t * 0.9) * 0.008
+        : Math.sin(t * 0.6) * 0.005;
+      const nodY = speaking ? Math.sin(t * 3.4) * (1.8 + browRaise * 2.0) : 0;
+      const zoom = speaking ? 1.022 + mouthOpen * 0.014 : 1.01 + Math.sin(t * 1.4) * 0.003;
 
       ctx.clearRect(0, 0, w, h);
 
       if (imgRef.current) {
         ctx.save();
-        ctx.translate(w / 2, h / 2 + breathY);
+        ctx.translate(w / 2, h / 2 + breathY + nodY);
         ctx.rotate(tiltRad);
         ctx.scale(zoom, zoom);
 
@@ -209,23 +214,24 @@ export default function AIAvatarStage({
       // Subtle natural eye-blink shadow
       if (blinking) {
         ctx.save();
-        ctx.fillStyle = "rgba(45, 22, 12, 0.28)";
+        ctx.fillStyle = "rgba(45, 22, 12, 0.30)";
         ctx.filter = "blur(3px)";
         ctx.beginPath();
-        ctx.ellipse(w * 0.5, h * 0.215 + breathY, w * 0.14, h * 0.012, tiltRad, 0, Math.PI * 2);
+        ctx.ellipse(w * 0.5, h * 0.215 + breathY + nodY, w * 0.14, h * 0.013, tiltRad, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
 
-      // Audio-driven lip-sync aperture
+      // Audio-driven viseme mouth shaping (rounded 'o' vs wide vowel from reference video)
       if (showLipRef.current && speaking && mouthOpen > 0.04) {
         const mx = w * preset.mouthLeft;
-        const my = h * (mouthYRef.current / 100) + breathY;
-        const mw = 9 + mouthOpen * 6;
-        const mh = 2 + mouthOpen * 6.5;
+        const my = h * (mouthYRef.current / 100) + breathY + nodY;
+        const roundness = 0.5 + 0.5 * Math.sin(t * 6.2);
+        const mw = 7.5 + mouthOpen * (5.5 + (1 - roundness) * 3.5);
+        const mh = 2.0 + mouthOpen * (5.0 + roundness * 3.5);
 
         ctx.save();
-        ctx.fillStyle = "rgba(48, 10, 14, 0.82)";
+        ctx.fillStyle = "rgba(44, 9, 13, 0.84)";
         ctx.beginPath();
         ctx.ellipse(mx, my, mw, mh, tiltRad, 0, Math.PI * 2);
         ctx.fill();
