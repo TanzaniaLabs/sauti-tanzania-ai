@@ -1,7 +1,17 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Menu, Upload, X } from "lucide-react";
+import {
+  AudioLines,
+  FileText,
+  MessageSquare,
+  Mic,
+  MicOff,
+  MoreHorizontal,
+  Phone,
+  Upload,
+  X,
+} from "lucide-react";
 import AIAvatarStage, {
   AvatarBgStyle,
   CHARACTER_PRESETS,
@@ -10,17 +20,22 @@ import AIAvatarStage, {
 } from "@/components/AIAvatarStage";
 import { API_URL, WS_URL } from "@/lib/api";
 
-export default function NaimaSquareStudio() {
+export default function NaimaVideoCallUI() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const [isActive, setIsActive] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [speechPulse, setSpeechPulse] = useState(0);
+  const [secondsRemaining, setSecondsRemaining] = useState(1800); // 30:00 session timer
   const [characterStyle, setCharacterStyle] = useState<CharacterStyle>("corporate");
   const [avatarBg, setAvatarBg] = useState<AvatarBgStyle>("wine");
   const [facialCues, setFacialCues] = useState<FacialCues>({ emotion: "warm", energy_level: 0.6 });
   const [mouthYPercent, setMouthYPercent] = useState(25);
   const [showLipOverlay, setShowLipOverlay] = useState(true);
   const [customFaceUrl, setCustomFaceUrl] = useState<string | null>(null);
+  const [textMessage, setTextMessage] = useState("");
+  const [chatLog, setChatLog] = useState<Array<{ who: string; text: string }>>([]);
 
   // Admin Menu: Audio (up to 1h 30m), Text, Script
   const [audioFile, setAudioFile] = useState<File | null>(null);
@@ -34,6 +49,9 @@ export default function NaimaSquareStudio() {
   const micStreamRef = useRef<MediaStream | null>(null);
   const isActiveRef = useRef(false);
   const isSpeakingRef = useRef(false);
+  const isMutedRef = useRef(false);
+
+  isMutedRef.current = isMuted;
 
   useEffect(() => {
     try {
@@ -45,12 +63,26 @@ export default function NaimaSquareStudio() {
   }, [characterStyle]);
 
   useEffect(() => {
+    if (!isActive) return;
+    const timer = setInterval(() => {
+      setSecondsRemaining((s) => (s > 0 ? s - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [isActive]);
+
+  useEffect(() => {
     return () => {
       recognitionRef.current?.stop();
       micStreamRef.current?.getTracks().forEach((t) => t.stop());
       wsRef.current?.close();
     };
   }, []);
+
+  const formatTime = (sec: number) => {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  };
 
   const speakText = (text: string) => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
@@ -68,9 +100,7 @@ export default function NaimaSquareStudio() {
       isSpeakingRef.current = true;
       setIsSpeaking(true);
     };
-    utter.onboundary = () => {
-      setSpeechPulse((p) => p + 1);
-    };
+    utter.onboundary = () => setSpeechPulse((p) => p + 1);
     utter.onend = () => {
       isSpeakingRef.current = false;
       setIsSpeaking(false);
@@ -82,24 +112,7 @@ export default function NaimaSquareStudio() {
     window.speechSynthesis.speak(utter);
   };
 
-  const handleStartStop = async () => {
-    if (isActive) {
-      isActiveRef.current = false;
-      setIsActive(false);
-      isSpeakingRef.current = false;
-      setIsSpeaking(false);
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
-      recognitionRef.current?.stop();
-      recognitionRef.current = null;
-      micStreamRef.current?.getTracks().forEach((t) => t.stop());
-      micStreamRef.current = null;
-      wsRef.current?.close();
-      wsRef.current = null;
-      return;
-    }
-
+  const connectSession = async () => {
     const ws = new WebSocket(`${WS_URL}/ws/voice/live-${Date.now()}`);
     wsRef.current = ws;
 
@@ -107,9 +120,22 @@ export default function NaimaSquareStudio() {
       const data = JSON.parse(ev.data);
       if (data.type === "voice_response") {
         setFacialCues({ emotion: data.emotion || "warm", ...(data.facial_cues || {}) });
+        setChatLog((prev) => [
+          ...prev,
+          { who: CHARACTER_PRESETS[characterStyle].name, text: data.ai_reply },
+        ]);
         speakText(data.ai_reply);
       }
     };
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+      micStreamRef.current = stream;
+    } catch {
+      // Allow text chat even without mic permission
+    }
 
     const win = window as unknown as {
       SpeechRecognition?: new () => {
@@ -131,16 +157,6 @@ export default function NaimaSquareStudio() {
         stop: () => void;
       };
     };
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      });
-      micStreamRef.current = stream;
-    } catch {
-      // Allow WS connection even if mic permission is unavailable
-    }
-
     const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
     if (SpeechRec) {
       const rec = new SpeechRec();
@@ -148,11 +164,12 @@ export default function NaimaSquareStudio() {
       rec.interimResults = true;
       rec.lang = "sw-TZ";
       rec.onresult = (ev) => {
-        if (isSpeakingRef.current) return;
+        if (isSpeakingRef.current || isMutedRef.current) return;
         for (let i = ev.resultIndex; i < ev.results.length; i++) {
           const res = ev.results[i];
           const txt = res[0]?.transcript?.trim() || "";
           if (res.isFinal && txt && wsRef.current?.readyState === WebSocket.OPEN) {
+            setChatLog((prev) => [...prev, { who: "You", text: txt }]);
             wsRef.current.send(
               JSON.stringify({
                 type: "text_turn",
@@ -183,6 +200,53 @@ export default function NaimaSquareStudio() {
 
     isActiveRef.current = true;
     setIsActive(true);
+    setSecondsRemaining(1800);
+  };
+
+  const endSession = () => {
+    isActiveRef.current = false;
+    setIsActive(false);
+    isSpeakingRef.current = false;
+    setIsSpeaking(false);
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    recognitionRef.current?.stop();
+    recognitionRef.current = null;
+    micStreamRef.current?.getTracks().forEach((t) => t.stop());
+    micStreamRef.current = null;
+    wsRef.current?.close();
+    wsRef.current = null;
+  };
+
+  const sendChatText = () => {
+    if (!textMessage.trim()) return;
+    const msg = textMessage.trim();
+    setTextMessage("");
+    setChatLog((prev) => [...prev, { who: "You", text: msg }]);
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
+      connectSession().then(() => {
+        setTimeout(() => {
+          wsRef.current?.send(
+            JSON.stringify({
+              type: "text_turn",
+              text: msg,
+              language_preference: "sw-TZ",
+              character_style: characterStyle,
+            })
+          );
+        }, 350);
+      });
+    } else {
+      wsRef.current.send(
+        JSON.stringify({
+          type: "text_turn",
+          text: msg,
+          language_preference: "sw-TZ",
+          character_style: characterStyle,
+        })
+      );
+    }
   };
 
   const handleFaceUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -240,47 +304,123 @@ export default function NaimaSquareStudio() {
   };
 
   return (
-    <main className="relative flex min-h-screen flex-col items-center justify-center p-6">
-      {/* Subtle Top-Right Menu Trigger */}
+    <main className="relative h-screen w-screen overflow-hidden bg-[#16181d]">
+      {/* Full-Viewport Video Stage */}
+      <AIAvatarStage
+        isSpeaking={isSpeaking}
+        isListening={isActive && !isSpeaking && !isMuted}
+        speechPulse={speechPulse}
+        facialCues={facialCues}
+        characterStyle={characterStyle}
+        avatarBg={avatarBg}
+        mouthYPercent={mouthYPercent}
+        showLipOverlay={showLipOverlay}
+        customFaceUrl={customFaceUrl}
+      />
+
+      {/* Top-Left Timer Pill (matching screenshot) */}
+      <div className="fixed left-5 top-5 z-20 rounded-xl bg-white/75 px-3.5 py-1.5 text-xs font-medium text-zinc-900 shadow-sm backdrop-blur-md">
+        Time remaining {formatTime(secondsRemaining)}
+      </div>
+
+      {/* Bottom-Left Script / Admin Menu Button (matching screenshot) */}
       <button
         onClick={() => setMenuOpen(true)}
-        aria-label="Open Admin Menu"
-        className="fixed right-5 top-5 z-30 inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/35 px-3.5 py-2 text-xs font-medium text-white/85 backdrop-blur-xl transition hover:bg-black/55"
+        aria-label="Open Admin & Script Menu"
+        className="fixed bottom-5 left-5 z-20 flex h-12 w-12 items-center justify-center rounded-full bg-white text-zinc-900 shadow-lg transition hover:scale-105"
       >
-        <Menu className="h-4 w-4" />
-        <span>Menu</span>
+        <FileText className="h-5 w-5" />
       </button>
 
-      {/* Clean Square Avatar + Single Start Button */}
-      <div className="flex flex-col items-center gap-7">
-        <AIAvatarStage
-          isSpeaking={isSpeaking}
-          isListening={isActive && !isSpeaking}
-          speechPulse={speechPulse}
-          facialCues={facialCues}
-          characterStyle={characterStyle}
-          avatarBg={avatarBg}
-          mouthYPercent={mouthYPercent}
-          showLipOverlay={showLipOverlay}
-          customFaceUrl={customFaceUrl}
-        />
+      {/* Bottom-Center Floating Call Controls (matching screenshot) */}
+      <div className="fixed bottom-5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-3">
+        <div className="flex items-center gap-1 rounded-full bg-white/30 p-1 shadow-lg backdrop-blur-xl">
+          <button
+            onClick={() => setMenuOpen(true)}
+            aria-label="More Options"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-white transition hover:bg-white/20"
+          >
+            <MoreHorizontal className="h-5 w-5" />
+          </button>
+          <button
+            onClick={() => setIsMuted((m) => !m)}
+            aria-label={isMuted ? "Unmute Mic" : "Mute Mic"}
+            className={`flex h-10 w-10 items-center justify-center rounded-full shadow transition ${
+              isMuted ? "bg-zinc-800 text-rose-400" : "bg-white text-zinc-900"
+            }`}
+          >
+            {isMuted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+          </button>
+        </div>
 
         <button
-          onClick={handleStartStop}
-          className={`min-w-[180px] rounded-full px-10 py-3.5 text-sm font-semibold tracking-wide shadow-2xl transition ${
-            isActive
-              ? "bg-zinc-200 text-zinc-950 hover:bg-white"
-              : "bg-[#7f1d36] text-white ring-1 ring-white/20 hover:bg-[#992241]"
+          onClick={isActive ? endSession : connectSession}
+          aria-label={isActive ? "End Call" : "Start Call"}
+          className={`flex h-12 w-12 items-center justify-center rounded-full text-white shadow-xl transition hover:scale-105 ${
+            isActive ? "bg-[#e53935] hover:bg-[#d32f2f]" : "bg-[#10b981] hover:bg-[#059669]"
           }`}
         >
-          {isActive ? "End" : "Start"}
+          {isActive ? <X className="h-5 w-5" /> : <Phone className="h-5 w-5" />}
         </button>
       </div>
 
-      {/* Hidden Admin Menu Drawer */}
+      {/* Bottom-Right Chat & Voice Mode Pill (matching screenshot) */}
+      <div className="fixed bottom-5 right-5 z-20 flex items-center gap-1 rounded-2xl bg-white p-1.5 shadow-xl">
+        <button
+          onClick={() => setChatOpen((c) => !c)}
+          aria-label="Toggle Text Chat"
+          className={`flex h-10 w-10 items-center justify-center rounded-xl transition ${
+            chatOpen ? "bg-zinc-200 text-zinc-900" : "text-zinc-700 hover:bg-zinc-100"
+          }`}
+        >
+          <MessageSquare className="h-5 w-5" />
+        </button>
+        <button
+          onClick={isActive ? endSession : connectSession}
+          aria-label="Voice Mode"
+          className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#00a6f4] text-white shadow-sm transition hover:bg-[#0284c7]"
+        >
+          <AudioLines className="h-5 w-5" />
+        </button>
+      </div>
+
+      {/* Compact Floating Text Chat Popover (when Chat icon clicked) */}
+      {chatOpen && (
+        <div className="fixed bottom-20 right-5 z-30 flex w-80 flex-col rounded-2xl border border-white/15 bg-[#191b20]/95 p-3 text-xs text-white shadow-2xl backdrop-blur-xl">
+          <div className="mb-2 max-h-48 space-y-1.5 overflow-y-auto">
+            {chatLog.length === 0 ? (
+              <div className="text-white/50">Type a message in Kiswahili or English...</div>
+            ) : (
+              chatLog.map((m, i) => (
+                <div key={i} className="rounded-lg bg-white/10 px-2.5 py-1.5">
+                  <span className="font-semibold text-emerald-300">{m.who}: </span>
+                  <span>{m.text}</span>
+                </div>
+              ))
+            )}
+          </div>
+          <div className="flex gap-1.5">
+            <input
+              value={textMessage}
+              onChange={(e) => setTextMessage(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && sendChatText()}
+              placeholder="Andika hapa..."
+              className="flex-1 rounded-xl border border-white/15 bg-black/40 px-2.5 py-1.5"
+            />
+            <button
+              onClick={sendChatText}
+              className="rounded-xl bg-[#00a6f4] px-3 py-1.5 font-semibold text-white"
+            >
+              Send
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Hidden Admin & Training Drawer (opened by bottom-left Script button or •••) */}
       {menuOpen && (
-        <div className="fixed inset-0 z-40 flex justify-end bg-black/60 backdrop-blur-sm">
-          <aside className="flex h-full w-full max-w-md flex-col gap-5 overflow-y-auto border-l border-white/15 bg-[#191b20] p-6 text-xs text-white shadow-2xl">
+        <div className="fixed inset-0 z-40 flex justify-start bg-black/60 backdrop-blur-sm">
+          <aside className="flex h-full w-full max-w-md flex-col gap-5 overflow-y-auto border-r border-white/15 bg-[#191b20] p-6 text-xs text-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <h2 className="text-sm font-semibold">NAIMA AI • Admin & Training Menu</h2>
               <button
@@ -291,9 +431,8 @@ export default function NaimaSquareStudio() {
               </button>
             </div>
 
-            {/* Character & Face Calibration */}
             <section className="space-y-2.5 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-              <div className="font-semibold text-white/80">Character Persona</div>
+              <div className="font-semibold text-white/80">Character & Studio Wall</div>
               <div className="grid grid-cols-3 gap-2">
                 {(Object.keys(CHARACTER_PRESETS) as CharacterStyle[]).map((key) => (
                   <button
@@ -314,21 +453,21 @@ export default function NaimaSquareStudio() {
                   onClick={() => setAvatarBg("wine")}
                   className={`rounded-xl py-1.5 font-medium transition ${
                     avatarBg === "wine"
-                      ? "bg-[#68162c] text-white ring-1 ring-white/25"
+                      ? "bg-[#4a1020] text-white ring-1 ring-white/25"
                       : "bg-black/35 text-white/70 hover:text-white"
                   }`}
                 >
-                  Wine Red Bg
+                  Wine Red Wall
                 </button>
                 <button
                   onClick={() => setAvatarBg("gray")}
                   className={`rounded-xl py-1.5 font-medium transition ${
                     avatarBg === "gray"
-                      ? "bg-[#3a3f4b] text-white ring-1 ring-white/25"
+                      ? "bg-[#2b2f38] text-white ring-1 ring-white/25"
                       : "bg-black/35 text-white/70 hover:text-white"
                   }`}
                 >
-                  Gray Bg
+                  Gray Wall
                 </button>
               </div>
               <div className="flex items-center justify-between pt-1">
@@ -359,7 +498,6 @@ export default function NaimaSquareStudio() {
               </div>
             </section>
 
-            {/* Long-Form Audio Upload (up to 1hr 30min) */}
             <section className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
               <div className="font-semibold text-white/80">
                 Upload Audio for Tone & Style Learning (up to 1hr 30min)
@@ -379,7 +517,6 @@ export default function NaimaSquareStudio() {
               </button>
             </section>
 
-            {/* Script & Text Upload */}
             <section className="space-y-2.5 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
               <div className="font-semibold text-white/80">Upload Text / Script</div>
               <input
@@ -415,7 +552,6 @@ export default function NaimaSquareStudio() {
               </pre>
             )}
 
-            {/* TikTok Live Studio Links */}
             <section className="flex gap-2 pt-1">
               <a
                 href={`${API_URL}/admin`}

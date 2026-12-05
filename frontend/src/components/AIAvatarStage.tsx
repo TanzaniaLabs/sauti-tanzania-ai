@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef } from "react";
 
 export type CharacterStyle = "corporate" | "pop_culture" | "glam_bold";
 export type AvatarBgStyle = "wine" | "gray";
@@ -97,7 +97,6 @@ export default function AIAvatarStage({
     };
   }, [activeImageSrc]);
 
-  // 60fps LiveAvatar-style rendering: breathing, blinking, head sway, jaw & lip displacement
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -113,7 +112,6 @@ export default function AIAvatarStage({
       const h = canvas.height;
       const t = now / 1000;
       const speaking = isSpeakingRef.current;
-      const listening = isListeningRef.current;
 
       if (!blinking && now - lastBlink > 3100) {
         blinking = true;
@@ -131,33 +129,29 @@ export default function AIAvatarStage({
         : 0;
 
       const breathY = Math.sin(t * 1.3) * 0.6;
-      // Grounded, steady studio posture matching 52.mov / 052.mov (no swinging or bouncing)
-      const tiltRad = 0;
-      const nodY = 0;
-      const zoom = 1.0;
 
       ctx.clearRect(0, 0, w, h);
 
-      // Solid studio wall background behind avatar (Wine Red or Gray, no spotlight halo)
+      // Full-screen flat studio wall (Wine Red or Gray)
       ctx.fillStyle = avatarBgRef.current === "gray" ? "#2b2f38" : "#4a1020";
       ctx.fillRect(0, 0, w, h);
 
       if (imgRef.current) {
         const img = imgRef.current;
-        // Fit full height inside the square so head + full torso/mid-stomach remain visible
-        const scale = Math.min(w / img.width, h / img.height);
+        // Scale portrait to ~88% of viewport height so her torso sits naturally above the bottom desk line
+        const targetH = h * 0.88;
+        const scale = targetH / img.height;
         const drawW = img.width * scale;
-        const drawH = img.height * scale;
+        const drawH = targetH;
+        const topY = h * 0.06;
 
         ctx.save();
-        ctx.translate(w / 2, h / 2 + breathY + nodY);
-        ctx.rotate(tiltRad);
-        ctx.scale(zoom, zoom);
+        ctx.translate(w / 2, topY + drawH / 2 + breathY);
         ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
 
         if (showLipRef.current && speaking && syllableWave > 0.08) {
           const mouthCanvasY = -drawH / 2 + drawH * (mouthYRef.current / 100);
-          const jawDrop = syllableWave * 4.0;
+          const jawDrop = syllableWave * 4.2;
 
           ctx.fillStyle = `rgba(38, 8, 12, ${0.46 * syllableWave})`;
           ctx.beginPath();
@@ -191,10 +185,15 @@ export default function AIAvatarStage({
         }
 
         ctx.restore();
-      } else {
-        ctx.fillStyle = "#1c1f26";
-        ctx.fillRect(0, 0, w, h);
       }
+
+      // Subtle studio desk bar at the bottom (matching the screenshot's clean video-call framing)
+      const deskH = h * 0.10;
+      const deskGrad = ctx.createLinearGradient(0, h - deskH, 0, h);
+      deskGrad.addColorStop(0, "rgba(18, 14, 14, 0.72)");
+      deskGrad.addColorStop(1, "rgba(10, 10, 12, 0.92)");
+      ctx.fillStyle = deskGrad;
+      ctx.fillRect(0, h - deskH, w, deskH);
 
       rafId = requestAnimationFrame(renderFrame);
     };
@@ -204,8 +203,11 @@ export default function AIAvatarStage({
   }, []);
 
   return (
-    <div className="relative aspect-square w-[min(460px,90vw)] overflow-hidden rounded-[32px] border border-white/10 shadow-[0_30px_90px_rgba(0,0,0,0.65)]">
-      <canvas ref={canvasRef} width={520} height={520} className="h-full w-full block" />
-    </div>
+    <canvas
+      ref={canvasRef}
+      width={1280}
+      height={720}
+      className="h-full w-full object-cover block"
+    />
   );
 }
